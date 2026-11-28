@@ -311,8 +311,9 @@ class ScenarioIn(BaseModel):
     shipping_cost: MoneyIn
     collected_tax_rate: Decimal = Field(..., ge=0, lt=1)
     seller_borne_taxes: MoneyIn | None = None
-    gateway_pct: Decimal = Field(Decimal(0), ge=0, lt=1)
-    gateway_fixed: MoneyIn | None = None
+    # obrigatórios (zero explícito é válido): omitir não pode virar "gateway grátis" e inflar a margem
+    gateway_pct: Decimal = Field(..., ge=0, lt=1)
+    gateway_fixed: MoneyIn
     platform_pct: Decimal = Field(Decimal(0), ge=0, lt=1)
     fx_spread_pct: Decimal = Field(Decimal(0), ge=0, lt=1)
     loss_provision_pct: Decimal = Field(Decimal(0), ge=0, lt=1)
@@ -343,7 +344,7 @@ def scenarios_calculate(body: ScenarioIn, db: Session = Depends(get_db)):
         price_final=body.price_final.m(), product_cost=body.product_cost.m(), shipping_cost=body.shipping_cost.m(),
         collected_tax_rate=body.collected_tax_rate,
         seller_borne_taxes=body.seller_borne_taxes.m() if body.seller_borne_taxes else None,
-        gateway=Fee(body.gateway_pct, body.gateway_fixed.m() if body.gateway_fixed else None),
+        gateway=Fee(body.gateway_pct, body.gateway_fixed.m()),
         platform=Fee(body.platform_pct), fx_spread_pct=body.fx_spread_pct, loss_provision_pct=body.loss_provision_pct,
         other_variable=body.other_variable.m() if body.other_variable else None, cac=cac,
         margin_target=body.margin_target, fixed_costs_period_brl=body.fixed_costs_period_brl,
@@ -378,6 +379,7 @@ class QuoteIn(BaseModel):
     dest_country: str = Field(..., min_length=2, max_length=2)
     postcode: str | None = Field(None, max_length=20)
     quantity: int = Field(1, ge=1, le=100)
+    origin_country: str | None = Field(None, min_length=2, max_length=2, description="armazém de origem (opcional)")
     dry_run: bool = True
 
 
@@ -402,7 +404,9 @@ def shipping_quote(body: QuoteIn, db: Session = Depends(get_db), reg: Registry =
     if needs_detail:
         raise ValidationFailed("rode uma pesquisa para obter variantes (vid) antes de cotar")
     pc = body.postcode or (market.representative_postcodes or [None])[0]
-    origin = lst.origin_country or "CN"
+    # origem: escolha do operador > origem da listing > armazém com estoque (mesma regra do pipeline) > CN
+    origin = ((body.origin_country or "").upper() or lst.origin_country
+              or catalog.stocked_origin(db, lst, market.code) or "CN")
     try:
         options = reg.cj.quote_shipping(ShippingRequest(lst.external_variant_id, origin, market.code, pc, body.quantity))
     except ProviderUnavailable as exc:

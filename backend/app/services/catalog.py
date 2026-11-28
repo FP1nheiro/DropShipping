@@ -161,3 +161,19 @@ def add_shipping_quote(db: Session, listing: SupplierListing, **kw: Any) -> Ship
     db.add(q)
     db.flush()
     return q
+
+
+def stocked_origin(db: Session, listing: SupplierListing, dest_country: str) -> str | None:
+    """Armazém de origem para cotar frete: o destino se tiver estoque, senão o primeiro país com estoque
+    (snapshot mais recente por país). None quando não há estoque conhecido."""
+    latest: dict[str, InventorySnapshot] = {}
+    for snap in db.scalars(select(InventorySnapshot).where(InventorySnapshot.listing_id == listing.id)):
+        if not snap.country_code:
+            continue
+        cur = latest.get(snap.country_code)
+        if cur is None or (snap.collected_at, snap.id) > (cur.collected_at, cur.id):
+            latest[snap.country_code] = snap
+    stocked = sorted(c for c, snap in latest.items() if (snap.quantity or 0) > 0)
+    if not stocked:
+        return None
+    return dest_country if dest_country in stocked else stocked[0]

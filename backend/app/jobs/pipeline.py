@@ -18,7 +18,6 @@ from app.db.session import session_scope
 from app.jobs import locks
 from app.models import (
     FxRate,
-    InventorySnapshot,
     JobRun,
     JobRunLog,
     Market,
@@ -468,10 +467,7 @@ def _ensure_quote(ctx: RunContext, cfg: AppConfig, registry: Registry, lst: Supp
     if _has_fresh_quote(db, t.id, market.code):
         ctx.counters["quotes_cached"] += 1
         return t
-    origins = sorted({i.country_code for i in db.scalars(
-        select(InventorySnapshot).where(InventorySnapshot.listing_id == t.id))
-        if i.country_code and (i.quantity or 0) > 0}) or ["CN"]
-    origin = market.code if market.code in origins else origins[0]
+    origin = catalog.stocked_origin(db, t, market.code) or "CN"
     pc = (market.representative_postcodes or [None])[0]
     try:
         options = registry.cj.quote_shipping(ShippingRequest(t.external_variant_id, origin, market.code, pc))

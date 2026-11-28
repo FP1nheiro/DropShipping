@@ -18,8 +18,8 @@ const FIELDS: { key: string; label: string; help?: string; currencyKey?: string;
   { key: "product_cost", label: "Custo do produto", currencyKey: "product_cur", required: true },
   { key: "shipping", label: "Frete", currencyKey: "shipping_cur", required: true },
   { key: "tax", label: "Tributo cobrado do cliente (fração)", help: "0,20 = 20% (IVA/GST embutido no preço)", required: true },
-  { key: "gateway_pct", label: "Taxa % do gateway (fração)", help: "0,049 = 4,9%" },
-  { key: "gateway_fixed", label: "Taxa fixa do gateway", currencyKey: "gateway_fixed_cur" },
+  { key: "gateway_pct", label: "Taxa % do gateway (fração)", help: "0,049 = 4,9% (informe 0 se não houver)", required: true },
+  { key: "gateway_fixed", label: "Taxa fixa do gateway", currencyKey: "gateway_fixed_cur", help: "Informe 0 se não houver", required: true },
   { key: "platform_pct", label: "Taxa % da plataforma (fração)" },
   { key: "fx_spread_pct", label: "Spread de câmbio (fração)" },
   { key: "loss_pct", label: "Provisão devoluções/perdas (fração)" },
@@ -122,9 +122,11 @@ function SimForm({ initial }: { initial: Form }) {
       shipping_cost: money("shipping", "shipping_cur", true),
       collected_tax_rate: dec("tax", true),
       margin_target: dec("margin_target", true),
+      // gateway sempre explícito (0 é válido): vazio nunca vira "gateway grátis" em silêncio
+      gateway_pct: dec("gateway_pct", true),
+      gateway_fixed: money("gateway_fixed", "gateway_fixed_cur", true),
     };
     const opt: [string, string][] = [
-      ["gateway_pct", "gateway_pct"],
       ["platform_pct", "platform_pct"],
       ["fx_spread_pct", "fx_spread_pct"],
       ["loss_provision_pct", "loss_pct"],
@@ -136,8 +138,6 @@ function SimForm({ initial }: { initial: Form }) {
       const v = dec(k);
       if (v !== null) body[api_k] = v;
     }
-    const gf = money("gateway_fixed", "gateway_fixed_cur");
-    if (gf) body.gateway_fixed = gf;
     const cac = money("cac", "cac_cur");
     if (cac) body.cac = cac;
     const cpc = money("cpc", "cpc_cur");

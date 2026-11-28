@@ -74,7 +74,7 @@ def test_money_assumption_rejects_unsupported_currency(client):
 
 def test_scenario_spec_example_via_api(client):
     body = {"price_final": {"amount": "30", "currency": "USD"}, "product_cost": {"amount": "4", "currency": "USD"},
-            "shipping_cost": {"amount": "4", "currency": "USD"}, "collected_tax_rate": "0",
+            "shipping_cost": {"amount": "4", "currency": "USD"}, "collected_tax_rate": "0", "gateway_pct": "0",
             "gateway_fixed": {"amount": "3", "currency": "USD"}, "other_variable": {"amount": "3", "currency": "USD"},
             "cac": {"amount": "6", "currency": "USD"}, "fixed_costs_period_brl": "100", "fx_overrides": {"USD": "5.50"},
             "cash": {"capital_brl": "230", "orders_per_day": 2, "days": 10, "upfront_per_order_brl": "44",
@@ -84,6 +84,18 @@ def test_scenario_spec_example_via_api(client):
     assert v["contribuicao_pre_ads"] == "16.00" and v["contribuicao_pos_ads"] == "10.00" and v["pedidos_meta"] == 39
     assert r.json()["capacity_orders"] == 5  # R$230 / (US$8 * 5.50)
     assert r.json()["cash_projection"]["alert"]
+
+
+def test_scenario_requires_explicit_gateway_fees(client):
+    """Omitir as taxas do gateway não pode virar "gateway grátis": 422; zero explícito é aceito."""
+    body = {"price_final": {"amount": "30", "currency": "USD"}, "product_cost": {"amount": "4", "currency": "USD"},
+            "shipping_cost": {"amount": "4", "currency": "USD"}, "collected_tax_rate": "0", "fx_overrides": {"USD": "5.50"}}
+    url = "/api/v1/scenarios/calculate"
+    assert client.post(url, json=body, headers=ORIGIN).status_code == 422
+    assert client.post(url, json={**body, "gateway_pct": "0.04"}, headers=ORIGIN).status_code == 422
+    ok = client.post(url, json={**body, "gateway_pct": "0", "gateway_fixed": {"amount": "0", "currency": "USD"}},
+                     headers=ORIGIN)
+    assert ok.status_code == 200 and ok.json()["scenario"]["values"]["contribuicao_pre_ads"] == "22.00"
 
 
 def test_import_preview_commit_and_idempotency(client):
@@ -267,3 +279,45 @@ def test_fx_age_uses_source_rate_date_with_weekend_tolerance(db):
         assert _fx_age_h(fri) > 24
     finally:
         an._now = orig
+
+
+def test_manual_cj_quote_uses_stocked_origin(client, db):
+    """Cotação manual de variante CJ sem origem: usa o armazém com estoque (não CN fixo); operador pode escolher."""
+    from decimal import Decimal
+
+    from app.api.common import registry_dep
+    from app.providers.base import ProviderHealth, ProviderState
+    from app.services import catalog
+
+    ev = catalog.new_evidence(db, provider="cj", evidence_type="observed")
+    prod = catalog.upsert_product(db, name="Organizador CJ", category="casa", provider="cj", external_id="PID-X")
+    var = catalog.upsert_variant(db, prod, sku="VID-X")
+    sup = catalog.get_or_create_supplier(db, "CJdropshipping", "cj")
+    lst = catalog.upsert_listing(db, supplier=sup, variant=var, provider="cj", external_id="PID-X",
+                                 external_variant_id="VID-X", price=Decimal("4"), currency="USD",
+                                 origin_country=None, url=None, evidence=ev)
+    catalog.add_inventory(db, lst, country_code="CN", quantity=0, evidence=ev)
+    catalog.add_inventory(db, lst, country_code="DE", quantity=40, evidence=ev)
+    db.commit()
+    seen: list = []
+
+    class FakeCj:
+        def health(self):
+            return ProviderHealth("cj", ProviderState.READY, "ok", [], live_validated=True)
+
+        def quote_shipping(self, req):
+            seen.append(req.origin_country)
+            return []
+
+    class FakeReg:
+        cj = FakeCj()
+
+    client.app.dependency_overrides[registry_dep] = lambda: FakeReg()
+    try:
+        url = "/api/v1/shipping/quote"
+        body = {"listing_id": lst.id, "dest_country": "US", "dry_run": False}
+        assert client.post(url, json=body, headers=ORIGIN).status_code == 200
+        assert client.post(url, json={**body, "origin_country": "cn"}, headers=ORIGIN).status_code == 200
+    finally:
+        client.app.dependency_overrides.pop(registry_dep, None)
+    assert seen == ["DE", "CN"]
