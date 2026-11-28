@@ -1,0 +1,10 @@
+supplier,supplier_product_id,supplier_variant_id,origin_country,dest_country,postcode,method,cost,currency,days_min,days_max,processing_days,tracking,tax_status,collected_at,evidence_type,source_url
+Fornecedor Demo,DEMO-P001,DEMO-V001,CN,US,10001,Demo Express,3.80,USD,6,9,1,true,unknown,{{DATE-0}},observed,
+Fornecedor Demo,DEMO-P001,DEMO-V001,CN,GB,SW1A 1AA,Demo Express,4.20,USD,7,10,1,true,unknown,{{DATE-0}},observed,
+Fornecedor Demo,DEMO-P001,DEMO-V001,CN,DE,10115,Demo Express,4.40,USD,8,12,1,true,unknown,{{DATE-0}},observed,
+Fornecedor Demo,DEMO-P001,DEMO-V001,CN,PT,1000-001,Demo Econômico,3.10,USD,12,20,2,true,unknown,{{DATE-0}},observed,
+Fornecedor Demo,DEMO-P002,DEMO-V002,CN,US,10001,Demo Express,3.50,USD,6,9,1,true,unknown,{{DATE-0}},observed,
+Fornecedor Demo,DEMO-P002,DEMO-V002,CN,GB,SW1A 1AA,Demo Express,3.90,USD,7,10,1,false,unknown,{{DATE-0}},observed,
+Fornecedor Demo,DEMO-P003,DEMO-V003,CN,US,10001,Demo Express,2.90,USD,6,9,1,true,unknown,{{DATE-0}},observed,
+Fornecedor Demo,DEMO-P004,DEMO-V004,CN,US,10001,Demo Express,5.90,USD,7,11,2,true,unknown,{{DATE-0}},observed,
+Fornecedor Demo,DEMO-P004,DEMO-V004,CN,DE,10115,Demo Express,6.40,USD,9,14,2,true,unknown,{{DATE-0}},observed,

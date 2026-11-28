@@ -1,0 +1,4 @@
+base,quote,rate,rate_date,source,source_url
+USD,BRL,abc,2026-11-01,teste-e2e,
+XX,BRL,5.10,nao-e-data,teste-e2e,
+USD,BRL,5.40,2026-11-02,teste-e2e,

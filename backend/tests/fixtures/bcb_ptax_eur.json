@@ -1,0 +1,8 @@
+{"@odata.context":"https://was-p.bcnet.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata$metadata#_CotacaoMoedaPeriodo",
+ "_nota": "Formato copiado de resposta real da API PTAX (consultada em 28/11/2026); usado só como fixture de contrato.",
+ "value":[
+  {"paridadeCompra":1.09450,"paridadeVenda":1.09460,"cotacaoCompra":6.55880,"cotacaoVenda":6.56000,"dataHoraCotacao":"2026-11-23 10:06:11.411327","tipoBoletim":"Abertura"},
+  {"paridadeCompra":1.08970,"paridadeVenda":1.08990,"cotacaoCompra":6.50570,"cotacaoVenda":6.50760,"dataHoraCotacao":"2026-11-23 13:06:23.798289","tipoBoletim":"Fechamento"},
+  {"paridadeCompra":1.09480,"paridadeVenda":1.09500,"cotacaoCompra":6.43950,"cotacaoVenda":6.44130,"dataHoraCotacao":"2026-11-25 13:02:42.418138","tipoBoletim":"Fechamento"},
+  {"paridadeCompra":1.09760,"paridadeVenda":1.09780,"cotacaoCompra":6.33800,"cotacaoVenda":6.33980,"dataHoraCotacao":"2026-11-26 10:03:11.019748","tipoBoletim":"Abertura"}
+ ]}

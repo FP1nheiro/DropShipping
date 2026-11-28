@@ -1,0 +1,5 @@
+product_id,product_name,platform,ad_id,url,market,advertiser,first_seen,last_seen,status,notes
+,[DEMO] Organizador de gaveta modular,tiktok,DEMO-AD-1,https://example.com/demo/ad1,US,Anunciante Demo 1,{{DATE-40}},{{DATE-1}},active,fixture
+,[DEMO] Organizador de gaveta modular,meta,DEMO-AD-2,https://example.com/demo/ad2,US,Anunciante Demo 2,{{DATE-20}},{{DATE-2}},active,fixture
+,[DEMO] Organizador de gaveta modular,meta,DEMO-AD-3,https://example.com/demo/ad3,GB,Anunciante Demo 3,{{DATE-15}},{{DATE-3}},inactive,fixture
+,[DEMO] Escova de tosa para pets,tiktok,DEMO-AD-4,https://example.com/demo/ad4,US,Anunciante Demo 4,{{DATE-10}},{{DATE-1}},active,fixture

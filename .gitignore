@@ -1,0 +1,42 @@
+# Segredos
+.env
+.env.*
+!.env.example
+*.pem
+.cj-token
+
+# Dados locais (banco, caches, exportações privadas, backups)
+data/*.db
+data/*.db-*
+data/demo/*.db
+data/demo/*.db-*
+data/exports/
+data/imports/*
+!data/imports/.gitkeep
+data/backups/
+data/logs/
+logs/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / Next
+node_modules/
+.next/
+out/
+frontend/test-results/
+frontend/playwright-report/
+*.tsbuildinfo
+next-env.d.ts
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.run/

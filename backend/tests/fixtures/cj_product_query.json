@@ -1,0 +1,10 @@
+{"code": 200, "result": true, "message": "Success", "requestId": "fixture-3",
+ "data": {"pid": "FIXTURE-PID-1", "productNameEn": "Fixture Drawer Organizer", "productSku": "CJFX001",
+  "bigImage": "https://example.com/fixture1.jpg", "productWeight": 180, "categoryName": "Home > Storage",
+  "productProEnSet": ["COMMON"], "sellPrice": "2.15",
+  "variants": [
+    {"vid": "FIXTURE-VID-1", "pid": "FIXTURE-PID-1", "variantNameEn": "Grey M", "variantSku": "CJFX001-GREY-M",
+     "variantKey": "Grey-M", "variantLength": 200, "variantWidth": 100, "variantHeight": 50, "variantWeight": 180.0,
+     "variantSellPrice": 2.15, "inventories": [{"countryCode": "CN", "totalInventory": 800, "cjInventory": 300, "factoryInventory": 500},
+                                              {"countryCode": "US", "totalInventory": 0, "cjInventory": 0, "factoryInventory": 0}]}
+  ]}}

@@ -1,0 +1,8 @@
+base,quote,rate,rate_date,source,source_url
+USD,BRL,5.50,{{DATE-0}},demo-fixture,
+EUR,BRL,6.00,{{DATE-0}},demo-fixture,
+GBP,BRL,7.00,{{DATE-0}},demo-fixture,
+CAD,BRL,4.00,{{DATE-0}},demo-fixture,
+AUD,BRL,3.60,{{DATE-0}},demo-fixture,
+NZD,BRL,3.30,{{DATE-0}},demo-fixture,
+CHF,BRL,6.30,{{DATE-0}},demo-fixture,
