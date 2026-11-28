@@ -1,0 +1,154 @@
+from decimal import Decimal
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from app.db.session import session_scope
+from app.jobs import locks
+from app.jobs.pipeline import RunParams, create_run, execute_run
+from app.models import Evidence, JobRun, Opportunity, Product, ShippingQuote
+from app.providers.cj import CjProvider
+from app.services.app_config import load_config, save_config
+from app.services.registry import Registry
+from tests.integration.helpers import seed_real_like
+
+
+def run_once(settings, registry, **req):
+    with session_scope(settings.active_db_path) as db:
+        cfg = load_config(db)
+        run = create_run(db, cfg, RunParams.from_request(cfg, {"countries": ["US", "GB"], "discover": False, **req}), "cli")
+        db.commit()
+        rid = run.id
+    status = execute_run(rid, settings, registry)
+    return rid, status
+
+
+def test_empty_real_db_reports_pending_not_fake_results(settings):
+    reg = Registry(settings, settings.active_db_path)
+    rid, status = run_once(settings, reg)
+    with session_scope(settings.active_db_path) as db:
+        run = db.get(JobRun, rid)
+        assert status == "partial"  # CJ desativado é fonte indisponível
+        assert any("CJdropshipping" in s for s in run.unavailable_sources)
+        assert db.scalar(select(Opportunity).where(Opportunity.run_id == rid)) is None
+        assert any("importe um CSV" in t for t in run.pending_tasks)
+    assert (settings.exports_dir / "real" / f"run-{rid}.md").exists()
+
+
+def test_full_csv_flow_reaches_review_ready(settings, db):
+    seed_real_like(db)
+    cfg = load_config(db)
+    save_config(db, cfg.model_copy(update={"fixed_costs_month_brl": Decimal(100), "category_risk": {"casa": "low"}}))
+    db.commit()
+    reg = Registry(settings, settings.active_db_path)
+    rid, status = run_once(settings, reg)
+    with session_scope(settings.active_db_path) as s:
+        opps = {(s.get(Product, o.product_id).name, o.market): o for o in s.scalars(select(Opportunity).where(Opportunity.run_id == rid))}
+        us = opps[("Test Organizer", "US")]
+        assert us.status == "review_ready", us.status_reasons
+        assert us.price_basis == "competitor_median" and us.suggested_price == Decimal("28.99")
+        assert us.confidence >= 70 and us.score_adjusted is not None
+        assert us.finance["scenarios"]["paid_base"] is None  # CAC desconhecido não é inventado
+        # GB sem frete/demanda/tributo -> pendente, nunca aprovado
+        assert opps[("Test Organizer", "GB")].status == "needs_evidence"
+        assert opps[("Test Vitamin Gummies", "US")].status == "blocked"
+        assert all(s.get(Evidence, e) is not None for e in us.evidence_ids)
+
+
+def test_unknown_demand_is_never_review_ready(settings, db):
+    seed_real_like(db, with_demand=False)
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        statuses = {o.status for o in s.scalars(select(Opportunity).where(Opportunity.run_id == rid))}
+        assert "review_ready" not in statuses
+
+
+def test_missing_costs_needs_evidence(settings, db):
+    seed_real_like(db, with_costs=False)
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        o = s.scalar(select(Opportunity).where(Opportunity.run_id == rid, Opportunity.market == "US",
+                                               Opportunity.status != "blocked"))
+        assert o.status == "needs_evidence" and any("taxes" in r or "payment" in r for r in o.status_reasons)
+
+
+def test_demo_evidence_in_real_db_is_blocked(settings, db):
+    seed_real_like(db)
+    for ev in db.scalars(select(Evidence)):
+        ev.evidence_type = "demo"
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        assert {o.status for o in s.scalars(select(Opportunity).where(Opportunity.run_id == rid))} == {"blocked"}
+
+
+def test_lock_prevents_concurrent_run(settings):
+    reg = Registry(settings, settings.active_db_path)
+    with session_scope(settings.active_db_path) as db:
+        assert locks.acquire(db, "research", "other-process")
+    rid, status = run_once(settings, reg)
+    assert status == "failed"
+    with session_scope(settings.active_db_path) as db:
+        assert "lock" in db.get(JobRun, rid).error
+        locks.release(db, "research", "other-process")
+
+
+def test_cancel_before_stage(settings, db, monkeypatch):
+    seed_real_like(db)
+    db.commit()
+    reg = Registry(settings, settings.active_db_path)
+    from app.jobs import pipeline
+
+    orig = pipeline.RunContext.stage
+
+    def cancel_on_analyze(self, name, **kw):
+        if name == "analyze":
+            self.run.cancel_requested = True
+            self.db.commit()
+        return orig(self, name, **kw)
+
+    monkeypatch.setattr(pipeline.RunContext, "stage", cancel_on_analyze)
+    rid, status = run_once(settings, reg)
+    assert status == "canceled"
+
+
+def test_run_params_validation(settings, db):
+    cfg = load_config(db)
+    with pytest.raises(ValueError):
+        RunParams.from_request(cfg, {"countries": ["BR"]})
+    with pytest.raises(ValueError):
+        RunParams.from_request(cfg, {"max_products": 0})
+
+
+def test_cj_mocked_end_to_end(settings, db, cj_mock):
+    reg = Registry(settings, settings.active_db_path)
+    reg.cj = CjProvider(api_key="TEST-KEY", enabled=True, transport=httpx.MockTransport(cj_mock),
+                        points_spent_today=reg.cj_usage.spent_today, on_usage=reg.cj_usage, sleep=lambda s: None)
+    db.commit()
+    rid, status = run_once(settings, reg, discover=True, search_terms=["drawer organizer"], max_products=2, max_quoted=2)
+    with session_scope(settings.active_db_path) as s:
+        run = s.get(JobRun, rid)
+        assert run.counters["discovered"] == 2
+        assert run.counters["quotes_fetched"] >= 1
+        q = s.scalar(select(ShippingQuote).where(ShippingQuote.dest_country == "US"))
+        assert q is not None and q.origin_country == "CN"  # estoque US = 0 não vira origem
+        names = {s.get(Product, o.product_id).name: o.status for o in s.scalars(select(Opportunity).where(Opportunity.run_id == rid))}
+        assert names["Fixture Lithium Battery Pack"] == "blocked"
+        ev = s.get(Evidence, q.evidence_id)
+        assert ev.provider == "cj" and ev.evidence_type == "observed"
+    paths = [p for _, p in cj_mock.calls]
+    assert "/product/listV2" in paths and "/product/query" in paths and "/logistic/freightCalculate" in paths
+    assert not any("order" in p or "pay" in p or "cart" in p for p in paths)
+
+
+def test_second_run_compares_with_previous(settings, db):
+    seed_real_like(db)
+    db.commit()
+    reg = Registry(settings, settings.active_db_path)
+    run_once(settings, reg)
+    rid2, _ = run_once(settings, reg)
+    with session_scope(settings.active_db_path) as s:
+        assert s.get(JobRun, rid2).progress["comparison"]["previous_run_id"] == rid2 - 1

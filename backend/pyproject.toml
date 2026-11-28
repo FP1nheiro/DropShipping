@@ -1,0 +1,42 @@
+[project]
+name = "global-hunter-backend"
+version = "0.1.0"
+description = "Global Hunter AI — backend local de inteligência comercial (P0)"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "fastapi>=0.120,<1.0",
+  "uvicorn>=0.38,<1.0",
+  "pydantic>=2.11,<3",
+  "pydantic-settings>=2.10,<3",
+  "sqlalchemy>=2.0.40,<2.2",
+  "alembic>=1.16,<2",
+  "httpx>=0.28,<0.30",
+  "apscheduler>=3.11,<4",
+  "python-multipart>=0.0.20",
+  "tzdata>=2025.2",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.4",
+  "respx>=0.22",
+  "ruff>=0.12",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["live: chamadas reais a APIs externas (desativado por padrão)"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["S101", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "E501"]
+"migrations/**" = ["E501"]
+"app/services/markets.py" = ["E501"]

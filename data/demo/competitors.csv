@@ -1,0 +1,8 @@
+product_id,product_name,market,url,seller,price,currency,shipping_price,bundle_qty,includes_tax,observed_at
+,[DEMO] Organizador de gaveta modular,US,https://example.com/demo/c/us1,Loja Demo A,24.99,USD,0,1,false,{{DATE-1}}
+,[DEMO] Organizador de gaveta modular,US,https://example.com/demo/c/us2,Loja Demo B,27.99,USD,0,1,false,{{DATE-1}}
+,[DEMO] Organizador de gaveta modular,US,https://example.com/demo/c/us3,Loja Demo C,29.90,USD,4.99,1,false,{{DATE-1}}
+,[DEMO] Organizador de gaveta modular,GB,https://example.com/demo/c/gb1,Loja Demo D,19.99,GBP,0,1,true,{{DATE-1}}
+,[DEMO] Organizador de gaveta modular,DE,https://example.com/demo/c/de1,Loja Demo E,22.99,EUR,0,1,true,{{DATE-1}}
+,[DEMO] Escova de tosa para pets,US,https://example.com/demo/c/us4,Loja Demo F,19.99,USD,0,1,false,{{DATE-1}}
+,[DEMO] Escova de tosa para pets,US,https://example.com/demo/c/us5,Loja Demo G,16.50,USD,3.99,1,false,{{DATE-1}}

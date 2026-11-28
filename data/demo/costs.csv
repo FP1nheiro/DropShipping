@@ -1,0 +1,11 @@
+market,key,value,currency,source_url,verified_at,evidence_type,notes
+*,gateway_fee_pct,0.049,,,,assumed,DEMO: hipótese fictícia
+*,gateway_fee_fixed,0.30,USD,,,assumed,DEMO: hipótese fictícia
+*,platform_fee_pct,0.02,,,,assumed,DEMO: hipótese fictícia
+*,fx_spread_pct,0.02,,,,assumed,DEMO: hipótese fictícia
+*,loss_provision_pct,0.05,,,,assumed,DEMO: hipótese fictícia
+*,payout_hold_days,7,,,,assumed,DEMO: hipótese fictícia
+US,collected_tax_rate,0,,,,assumed,DEMO: hipótese fictícia (não usar como regra)
+GB,collected_tax_rate,0.20,,,,assumed,DEMO: hipótese fictícia
+DE,collected_tax_rate,0.19,,,,assumed,DEMO: hipótese fictícia
+PT,collected_tax_rate,0.23,,,,assumed,DEMO: hipótese fictícia

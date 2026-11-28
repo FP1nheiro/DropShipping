@@ -1,0 +1,7 @@
+product_name,category,supplier,supplier_product_id,supplier_variant_id,variant_sku,variant_attributes,price,currency,origin_country,weight_g,stock_qty,stock_country,gtin,url,image_url,collected_at,evidence_type,source_url
+[DEMO] Organizador de gaveta modular,organização doméstica,Fornecedor Demo,DEMO-P001,DEMO-V001,DEMO-SKU-001,cor=cinza;tamanho=M,2.10,USD,CN,180,800,CN,,https://example.com/demo/p001,,{{DATE-0}},observed,https://example.com/demo/p001
+[DEMO] Escova de tosa para pets,pets,Fornecedor Demo,DEMO-P002,DEMO-V002,DEMO-SKU-002,cor=azul,1.80,USD,CN,120,1200,CN,,https://example.com/demo/p002,,{{DATE-0}},observed,https://example.com/demo/p002
+[DEMO] Organizador de cabos de mesa,escritório,Fornecedor Demo,DEMO-P003,DEMO-V003,DEMO-SKU-003,cor=preto,1.20,USD,CN,60,40,CN,,https://example.com/demo/p003,,{{DATE-0}},observed,https://example.com/demo/p003
+[DEMO] Bolsa organizadora de viagem,viagem,Fornecedor Demo,DEMO-P004,DEMO-V004,DEMO-SKU-004,cor=verde,4.90,USD,CN,320,300,CN,,https://example.com/demo/p004,,{{DATE-0}},observed,https://example.com/demo/p004
+[DEMO] Suplemento vitamínico em cápsulas,saúde,Fornecedor Demo,DEMO-P005,DEMO-V005,DEMO-SKU-005,,1.50,USD,CN,90,500,CN,,https://example.com/demo/p005,,{{DATE-0}},observed,https://example.com/demo/p005
+[DEMO] Kit utensílios de cozinha premium,cozinha,Fornecedor Demo,DEMO-P006,DEMO-V006,DEMO-SKU-006,,9.50,USD,CN,900,200,CN,,https://example.com/demo/p006,,{{DATE-0}},observed,https://example.com/demo/p006

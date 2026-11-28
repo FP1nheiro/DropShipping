@@ -1,0 +1,189 @@
+import time
+
+from pydantic import SecretStr
+
+from tests.integration.helpers import seed_real_like
+
+ORIGIN = {"Origin": "http://127.0.0.1:3000"}
+
+
+def test_health_and_mode(client):
+    r = client.get("/api/v1/health")
+    assert r.status_code == 200 and r.json()["mode"] == "real" and r.headers["X-Request-ID"]
+
+
+def test_rejects_foreign_host(client):
+    r = client.get("/api/v1/health", headers={"Host": "evil.example.com"})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_host"
+
+
+def test_rejects_cross_origin_writes(client):
+    r = client.post("/api/v1/watchlist", json={"product_id": 1}, headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden_origin"
+    r = client.post("/api/v1/watchlist", json={"product_id": 1}, headers={"Sec-Fetch-Site": "cross-site"})
+    assert r.status_code == 403
+
+
+def test_structured_404_with_request_id(client):
+    body = client.get("/api/v1/opportunities/999").json()
+    assert body["error"]["code"] == "not_found" and body["error"]["request_id"]
+
+
+def test_validation_error_shape(client):
+    r = client.get("/api/v1/runs?page_size=1000")
+    assert r.status_code == 422 and r.json()["error"]["code"] == "validation_failed"
+
+
+def test_settings_never_expose_secret(client, settings):
+    settings.cj_api_key = SecretStr("CJ123@api@SUPERSECRETVALUE")
+    r = client.get("/api/v1/settings")
+    assert "SUPERSECRET" not in r.text and r.json()["environment"]["cj_api_key"] == "configurada"
+    assert "SUPERSECRET" not in client.get("/api/v1/providers").text
+
+
+def test_settings_update_validated(client):
+    r = client.put("/api/v1/settings", json={"reserve_brl": "400"}, headers=ORIGIN)
+    assert r.status_code == 422
+    r = client.put("/api/v1/settings", json={"countries": ["US", "PT"], "margin_target": "0.3"}, headers=ORIGIN)
+    assert r.status_code == 200 and r.json()["config"]["countries"] == ["US", "PT"]
+    assert client.put("/api/v1/settings", json={"hack": 1}, headers=ORIGIN).status_code == 422
+
+
+def test_assumption_update(client):
+    r = client.put("/api/v1/settings/assumptions", json={"market": "*", "key": "gateway_fee_pct", "value": "4"}, headers=ORIGIN)
+    assert r.status_code == 422
+    r = client.put("/api/v1/settings/assumptions", json={"market": "DE", "key": "collected_tax_rate", "value": "0.19",
+                                                         "evidence_type": "observed",
+                                                         "source_url": "https://taxation-customs.ec.europa.eu/"}, headers=ORIGIN)
+    assert r.status_code == 200
+    r = client.put("/api/v1/settings/assumptions", json={"market": "*", "key": "gateway_fee_pct", "value": "0.04",
+                                                         "source_url": "http://127.0.0.1/x"}, headers=ORIGIN)
+    assert r.status_code == 422
+
+
+def test_scenario_spec_example_via_api(client):
+    body = {"price_final": {"amount": "30", "currency": "USD"}, "product_cost": {"amount": "4", "currency": "USD"},
+            "shipping_cost": {"amount": "4", "currency": "USD"}, "collected_tax_rate": "0",
+            "gateway_fixed": {"amount": "3", "currency": "USD"}, "other_variable": {"amount": "3", "currency": "USD"},
+            "cac": {"amount": "6", "currency": "USD"}, "fixed_costs_period_brl": "100", "fx_overrides": {"USD": "5.50"},
+            "cash": {"capital_brl": "230", "orders_per_day": 2, "days": 10, "upfront_per_order_brl": "44",
+                     "ad_spend_per_order_brl": "33", "net_receipt_per_order_brl": "150", "payout_hold_days": 7}}
+    r = client.post("/api/v1/scenarios/calculate", json=body, headers=ORIGIN)
+    v = r.json()["scenario"]["values"]
+    assert v["contribuicao_pre_ads"] == "16.00" and v["contribuicao_pos_ads"] == "10.00" and v["pedidos_meta"] == 39
+    assert r.json()["capacity_orders"] == 5  # R$230 / (US$8 * 5.50)
+    assert r.json()["cash_projection"]["alert"]
+
+
+def test_import_preview_commit_and_idempotency(client):
+    csv = ("base,quote,rate,rate_date,source,source_url\nUSD,BRL,5.40,2026-11-27,bcb_manual,https://www.bcb.gov.br/\n"
+           "EUR,BRL,-1,2026-11-27,x,\n")
+    files = {"file": ("fx.csv", csv, "text/csv")}
+    pv = client.post("/api/v1/imports/preview", data={"kind": "fx"}, files=files, headers=ORIGIN).json()
+    assert pv["rows_invalid"] == 1 and pv["errors"][0]["row"] == 3
+    r = client.post("/api/v1/imports/commit", data={"kind": "fx", "token": pv["token"]}, files=files, headers=ORIGIN)
+    assert r.status_code == 422
+    r = client.post("/api/v1/imports/commit", data={"kind": "fx", "token": pv["token"], "allow_partial": "true"},
+                    files=files, headers=ORIGIN)
+    assert r.json()["rows_imported"] == 1
+    r = client.post("/api/v1/imports/commit", data={"kind": "fx", "token": pv["token"], "allow_partial": "true"},
+                    files=files, headers=ORIGIN)
+    assert r.json()["status"] == "already_imported"
+
+
+def test_upload_too_large(client, settings):
+    settings.max_upload_bytes = 100
+    r = client.post("/api/v1/imports/preview", data={"kind": "fx"}, files={"file": ("a.csv", "x" * 500)}, headers=ORIGIN)
+    assert r.status_code == 413
+
+
+def test_template_download(client):
+    r = client.get("/api/v1/imports/templates/products.csv")
+    assert r.status_code == 200 and r.text.startswith("product_name,")
+
+
+def wait_run(client, rid, timeout=20):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        st = client.get(f"/api/v1/runs/{rid}").json()
+        if st["status"] in ("completed", "partial", "failed", "canceled"):
+            return st
+        time.sleep(0.2)
+    raise AssertionError("execução não terminou")
+
+
+def test_run_lifecycle_report_review_watchlist(client, db):
+    seed_real_like(db)
+    db.commit()
+    r = client.post("/api/v1/runs", json={"countries": ["US"], "discover": False}, headers=ORIGIN)
+    assert r.status_code == 202
+    st = wait_run(client, r.json()["id"])
+    assert st["status"] in ("completed", "partial") and st["counters"]["analyzed"] >= 2
+    lst = client.get("/api/v1/opportunities?market=US&sort=score_adjusted").json()
+    assert lst["total"] >= 2 and lst["items"][0]["status"] == "review_ready"
+    blocked = client.get("/api/v1/opportunities?status=blocked").json()["items"]
+    assert blocked and blocked[0]["score_adjusted"] is not None or blocked
+    # filtros numéricos
+    assert client.get("/api/v1/opportunities?min_margin=0.99").json()["total"] == 0
+    oid = lst["items"][0]["id"]
+    detail = client.get(f"/api/v1/opportunities/{oid}").json()
+    assert detail["breakdown"]["dimensions"]["demand"]["evidence_ids"] and detail["evidence"]
+    assert isinstance(detail["suggested_price"], str)  # dinheiro nunca como float
+    # revisão humana
+    bad = client.post(f"/api/v1/opportunities/{blocked[0]['id']}/review", json={"decision": "approved_for_test"}, headers=ORIGIN)
+    assert bad.status_code == 409
+    ok = client.post(f"/api/v1/opportunities/{oid}/review", json={"decision": "approved_for_test", "author": "teste"}, headers=ORIGIN)
+    assert ok.json()["status"] == "approved_for_test"
+    # relatórios
+    md = client.get(f"/api/v1/reports/{st['id']}?format=markdown").text
+    assert "Oportunidades prontas" in md and "não é probabilidade" in md
+    csv = client.get(f"/api/v1/reports/{st['id']}?format=csv").text
+    assert csv.lstrip("﻿").startswith("opportunity_id,")
+    # watchlist
+    w = client.post("/api/v1/watchlist", json={"product_id": detail["product_id"], "market": "US"}, headers=ORIGIN)
+    assert w.status_code == 201
+    assert client.post("/api/v1/watchlist", json={"product_id": detail["product_id"], "market": "US"}, headers=ORIGIN).status_code == 409
+    wid = w.json()["id"]
+    assert client.patch(f"/api/v1/watchlist/{wid}", json={"note": "acompanhar"}, headers=ORIGIN).json()["note"] == "acompanhar"
+    assert client.delete(f"/api/v1/watchlist/{wid}", headers=ORIGIN).status_code == 200
+    # dashboard/markets/suppliers/products
+    assert client.get("/api/v1/dashboard").json()["latest_run"]["id"] == st["id"]
+    us = [m for m in client.get("/api/v1/markets").json()["items"] if m["code"] == "US"][0]
+    assert us["opportunities_evaluated"] >= 2
+    sup = client.get("/api/v1/suppliers").json()["items"][0]
+    assert client.get(f"/api/v1/suppliers/{sup['id']}/listings").json()["total"] >= 1
+    p = client.get(f"/api/v1/products/{detail['product_id']}").json()
+    assert p["shipping_quotes"] and p["competitors"] and p["signals"]
+
+
+def test_concurrent_run_conflict_and_cancel(client):
+    from app.db.session import session_scope
+    from app.models import JobRun
+
+    r1 = client.post("/api/v1/runs", json={"discover": False}, headers=ORIGIN)
+    assert r1.status_code == 202
+    wait_run(client, r1.json()["id"])
+    # execução queued fictícia -> conflito e cancelamento direto
+    from app.core.config import get_settings
+
+    s = client.app.dependency_overrides[get_settings]()
+    with session_scope(s.active_db_path) as db:
+        db.add(JobRun(trigger="manual", status="queued", params={}))
+    r2 = client.post("/api/v1/runs", json={}, headers=ORIGIN)
+    assert r2.status_code == 409
+    rid = r2.json()["error"]["details"]["run_id"]
+    assert client.post(f"/api/v1/runs/{rid}/cancel", headers=ORIGIN).json()["status"] == "canceled"
+    assert client.post(f"/api/v1/runs/{rid}/cancel", headers=ORIGIN).status_code == 409
+
+
+def test_shipping_quote_honest_when_unsupported(client, db):
+    seed_real_like(db)
+    db.commit()
+    r = client.post("/api/v1/shipping/quote", json={"listing_id": 1, "dest_country": "US"}, headers=ORIGIN).json()
+    assert r["supported"] is False and "CSV" in r["message"]
+
+
+def test_no_purchase_or_ads_routes(client):
+    paths = " ".join(client.get("/openapi.json").json()["paths"]).lower()
+    for forbidden in ("order", "pay", "cart", "checkout", "campaign", "publish", "dispute"):
+        assert forbidden not in paths

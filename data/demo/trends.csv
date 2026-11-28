@@ -1,0 +1,21 @@
+product_id,product_name,market,term,date,value,granularity,query_id
+,[DEMO] Organizador de gaveta modular,US,drawer organizer,{{DATE-63}},40,week,demo-q1
+,[DEMO] Escova de tosa para pets,US,pet grooming brush,{{DATE-63}},55,week,demo-q2
+,[DEMO] Organizador de gaveta modular,US,drawer organizer,{{DATE-56}},42,week,demo-q1
+,[DEMO] Escova de tosa para pets,US,pet grooming brush,{{DATE-56}},54,week,demo-q2
+,[DEMO] Organizador de gaveta modular,US,drawer organizer,{{DATE-49}},41,week,demo-q1
+,[DEMO] Escova de tosa para pets,US,pet grooming brush,{{DATE-49}},56,week,demo-q2
+,[DEMO] Organizador de gaveta modular,US,drawer organizer,{{DATE-42}},45,week,demo-q1
+,[DEMO] Escova de tosa para pets,US,pet grooming brush,{{DATE-42}},55,week,demo-q2
+,[DEMO] Organizador de gaveta modular,US,drawer organizer,{{DATE-35}},52,week,demo-q1
+,[DEMO] Escova de tosa para pets,US,pet grooming brush,{{DATE-35}},53,week,demo-q2
+,[DEMO] Organizador de gaveta modular,US,drawer organizer,{{DATE-28}},58,week,demo-q1
+,[DEMO] Escova de tosa para pets,US,pet grooming brush,{{DATE-28}},55,week,demo-q2
+,[DEMO] Organizador de gaveta modular,US,drawer organizer,{{DATE-21}},63,week,demo-q1
+,[DEMO] Escova de tosa para pets,US,pet grooming brush,{{DATE-21}},54,week,demo-q2
+,[DEMO] Organizador de gaveta modular,US,drawer organizer,{{DATE-14}},70,week,demo-q1
+,[DEMO] Escova de tosa para pets,US,pet grooming brush,{{DATE-14}},56,week,demo-q2
+,[DEMO] Organizador de gaveta modular,US,drawer organizer,{{DATE-7}},74,week,demo-q1
+,[DEMO] Escova de tosa para pets,US,pet grooming brush,{{DATE-7}},55,week,demo-q2
+,[DEMO] Organizador de gaveta modular,US,drawer organizer,{{DATE-0}},80,week,demo-q1
+,[DEMO] Escova de tosa para pets,US,pet grooming brush,{{DATE-0}},54,week,demo-q2

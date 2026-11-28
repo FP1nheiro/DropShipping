@@ -1,0 +1,12 @@
+{"code": 200, "result": true, "message": "Success", "requestId": "fixture-2",
+ "pointsInfo": {"usedToday": 50, "remaining": 49950, "total": 50000},
+ "data": {"pageSize": 2, "pageNumber": 1, "totalRecords": 3, "totalPages": 2,
+  "content": [{"keyWord": "drawer organizer", "keyWordOld": "drawer organizer", "relatedCategoryList": [],
+    "productList": [
+      {"id": "FIXTURE-PID-1", "nameEn": "Fixture Drawer Organizer", "sku": "CJFX001", "spu": "SPU1",
+       "bigImage": "https://example.com/fixture1.jpg", "sellPrice": "2.15 -- 3.40", "listedNum": 120,
+       "threeCategoryName": "Storage", "warehouseInventoryNum": 900, "saleStatus": "3"},
+      {"id": "FIXTURE-PID-2", "nameEn": "Fixture Lithium Battery Pack", "sku": "CJFX002",
+       "bigImage": null, "sellPrice": "3.10", "listedNum": 10, "threeCategoryName": "Electronics",
+       "warehouseInventoryNum": 50, "saleStatus": "3"}
+    ]}]}}

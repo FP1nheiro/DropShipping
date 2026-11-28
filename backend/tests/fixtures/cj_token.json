@@ -1,0 +1,4 @@
+{"code": 200, "result": true, "message": "Success", "requestId": "fixture-1",
+ "data": {"openId": 123, "accessToken": "fake-access-token", "accessTokenExpiryDate": "2099-01-01T00:00:00+08:00",
+          "refreshToken": "fake-refresh-token", "refreshTokenExpiryDate": "2099-01-01T00:00:00+08:00",
+          "createDate": "2026-11-28T09:16:33+08:00"}}

@@ -1,0 +1,5 @@
+{"code": 200, "result": true, "message": "Success", "requestId": "fixture-4", "success": true,
+ "data": [{"logisticAging": "6-9", "logisticPrice": 3.75, "logisticPriceCn": 26.9, "logisticName": "CJPacket Fixture",
+           "taxesFee": 0, "clearanceOperationFee": 0, "totalPostageFee": 3.75},
+          {"logisticAging": "10-18", "logisticPrice": 2.40, "logisticPriceCn": 17.2, "logisticName": "Fixture Economy",
+           "taxesFee": 0, "clearanceOperationFee": 0, "totalPostageFee": 2.40}]}
