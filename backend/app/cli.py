@@ -120,7 +120,9 @@ def _import_file(s: Settings, kind: str, path: Path, allow_partial: bool, contex
     from app.services.app_config import load_config
 
     raw = raw if raw is not None else path.read_bytes()
-    parsed = imports.parse_csv(kind, raw, max_bytes=s.max_upload_bytes, context=context)
+    with session_scope(s.active_db_path) as db:
+        markets = imports.known_markets(db)
+    parsed = imports.parse_csv(kind, raw, max_bytes=s.max_upload_bytes, context=context, markets=markets)
     summ = parsed.summary()
     print(f"[{kind}] {path.name}: {summ['rows_valid']}/{summ['rows_total']} linhas válidas")
     for e in summ["errors"][:20]:

@@ -251,7 +251,7 @@ def test_fx_age_uses_source_rate_date_with_weekend_tolerance(db):
 
     from app.db.base import utcnow
     from app.models import Evidence, FxRate
-    from app.services.analysis import _fx_age_h, load_fx
+    from app.services.analysis import fx_age_h, load_fx
 
     ev = Evidence(provider="test", evidence_type="observed", collected_at=utcnow())
     db.add(ev)
@@ -261,7 +261,7 @@ def test_fx_age_uses_source_rate_date_with_weekend_tolerance(db):
                  evidence_id=ev.id, collected_at=utcnow())
     db.add(old)
     db.flush()
-    assert _fx_age_h(old) > 24 * 10  # importado hoje, mas a cotação é de 20 dias atrás
+    assert fx_age_h(old) > 24 * 10  # importado hoje, mas a cotação é de 20 dias atrás
     fx, rows = load_fx(db, max_age_hours=24)
     assert ("USD", "BRL") not in rows
     # sexta 27/11/2026 → segunda 30/11/2026 08:00: fim de semana não conta como atraso
@@ -274,9 +274,9 @@ def test_fx_age_uses_source_rate_date_with_weekend_tolerance(db):
     orig = an._now
     an._now = lambda: datetime(2026, 11, 30, 8, 0)
     try:
-        assert _fx_age_h(fri) <= 24  # ~8h úteis desde o fim do dia da cotação
+        assert fx_age_h(fri) <= 24  # ~8h úteis desde o fim do dia da cotação
         fri.rate_date = date(2026, 11, 24)  # terça anterior: claramente vencida
-        assert _fx_age_h(fri) > 24
+        assert fx_age_h(fri) > 24
     finally:
         an._now = orig
 

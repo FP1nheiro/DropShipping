@@ -8,7 +8,7 @@ TODAY = date.today().isoformat()
 
 
 def commit(db, kind: str, text: str, **ctx):
-    parsed = imports.parse_csv(kind, text.encode(), max_bytes=10**6, context=ctx or None)
+    parsed = imports.parse_csv(kind, text.encode(), max_bytes=10**6, context=ctx or None, markets=imports.known_markets(db))
     assert not parsed.errors, parsed.errors
     return imports.commit_import(db, parsed, filename=f"{kind}.csv", allow_partial=False, demo=False, token=parsed.sha256)
 

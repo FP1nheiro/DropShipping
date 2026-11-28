@@ -194,3 +194,39 @@ def test_negative_money_assumption_rejected_in_csv(db):
     assert [(e.field, e.message) for e in parsed.errors] == [("value", "valor negativo")]
     with pytest.raises(ValidationFailed):
         imports.commit_import(db, parsed, filename="t.csv", allow_partial=False, demo=False, token=parsed.sha256)
+
+
+def test_market_outside_catalog_is_row_error(db):
+    """País ISO válido mas sem Market configurado: o sinal nunca seria analisado, então não importa."""
+    from tests.integration.helpers import seed_real_like
+
+    seed_real_like(db)
+    markets = imports.known_markets(db)
+    assert "BR" not in markets and "US" in markets
+    row = {"product_name": "Test Organizer", "market": "BR", "term": "organizador", "language": "pt",
+           "avg_monthly_searches": "1000", "period_start": "2025-11-01", "period_end": "2026-10-31"}
+    header = imports.TEMPLATES["keywords"].header()
+    text = ",".join(header) + "\n" + ",".join(row.get(h, "") for h in header) + "\n"
+    parsed = imports.parse_csv("keywords", text.encode(), max_bytes=10**6, markets=markets)
+    assert [(e.field, "não suportado" in e.message) for e in parsed.errors] == [("market", True)]
+    ok_text = text.replace(",BR,", ",US,")
+    assert not imports.parse_csv("keywords", ok_text.encode(), max_bytes=10**6, markets=markets).errors
+
+
+@pytest.mark.parametrize("field,value", [("days_max", "-1"), ("processing_days", "-2"), ("days_min", "-3")])
+def test_shipping_negative_days_rejected(field, value):
+    row = {"supplier": "cj", "supplier_product_id": "P1", "origin_country": "CN", "dest_country": "US", "method": "X",
+           "cost": "5", "currency": "USD", "days_min": "", "days_max": "10", "processing_days": "",
+           "collected_at": "2026-11-27", "evidence_type": "observed"}
+    row[field] = value
+    header = imports.TEMPLATES["shipping"].header()
+    text = ",".join(header) + "\n" + ",".join(row.get(h, "") for h in header) + "\n"
+    parsed = imports.parse_csv("shipping", text.encode(), max_bytes=10**6)
+    assert any(e.field == field and "negativo" in e.message for e in parsed.errors), parsed.errors
+
+
+def test_competitor_requires_explicit_includes_tax():
+    text = ("product_id,product_name,market,url,seller,price,currency,shipping_price,bundle_qty,includes_tax,observed_at\n"
+            ",X,US,https://example.com/a,s,10,USD,0,1,,2026-11-27\n")
+    parsed = imports.parse_csv("competitors", text.encode(), max_bytes=10**6)
+    assert [(e.field, e.message) for e in parsed.errors] == [("includes_tax", "obrigatório")]

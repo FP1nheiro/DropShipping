@@ -88,7 +88,8 @@ TEMPLATES: dict[str, Template] = {t.kind: t for t in [
     Template("competitors", "Ofertas de concorrentes", [
         *PRODUCT_REF, Col("market", True, "country"), Col("url", True, "url"), Col("seller"),
         Col("price", True, "decimal"), Col("currency", True, "currency"), Col("shipping_price", kind="decimal"),
-        Col("bundle_qty", kind="int"), Col("includes_tax", kind="bool"), Col("observed_at", True, "datetime"),
+        Col("bundle_qty", kind="int"), Col("includes_tax", True, "bool", help="true se o preço já inclui tributo"),
+        Col("observed_at", True, "datetime"),
     ], "Preços públicos comparáveis (3–5 por mercado). Distinguir bundle, frete e impostos."),
     Template("trends", "Google Trends (série)", [
         *PRODUCT_REF, Col("market", True, "country"), Col("term", True), Col("date", True, "date"),
@@ -263,7 +264,13 @@ def parse_trends_native(text: str) -> tuple[list[dict[str, str]], list[str]] | N
     return rows, terms
 
 
-def parse_csv(kind: str, raw: bytes, *, max_bytes: int, context: dict[str, Any] | None = None) -> ParsedImport:
+def known_markets(db: Session) -> set[str]:
+    """Mercados que o pipeline sabe analisar (tabela markets)."""
+    return set(db.scalars(select(Market.code)))
+
+
+def parse_csv(kind: str, raw: bytes, *, max_bytes: int, context: dict[str, Any] | None = None,
+              markets: set[str] | None = None) -> ParsedImport:
     if kind not in TEMPLATES:
         raise ValidationFailed(f"tipo de importação desconhecido: {kind}", details={"kinds": sorted(TEMPLATES)})
     if len(raw) > max_bytes:
@@ -310,6 +317,10 @@ def parse_csv(kind: str, raw: bytes, *, max_bytes: int, context: dict[str, Any] 
                 continue
             try:
                 out[col.name] = _parse_value(col, raw_v)
+                if col.name == "market" and markets is not None and out[col.name] not in markets | {"*"}:
+                    # país ISO válido mas fora do catálogo: o sinal nunca entraria numa análise
+                    out[col.name] = None
+                    raise ValueError(f"mercado não suportado: {raw_v.upper()} (use um de {sorted(markets)})")
             except (ValueError, MoneyError) as exc:
                 errors.append(RowError(idx, col.name, str(exc)))
                 out[col.name] = None
@@ -328,6 +339,10 @@ def _kind_rules(kind: str, rows: list[dict[str, Any]], errors: list[RowError]) -
             errors.append(RowError(n, "rate", "taxa deve ser positiva"))
         if kind in ("competitors", "trends", "keywords", "ads") and not (r.get("product_id") or r.get("product_name")):
             errors.append(RowError(n, "product_id", "informe product_id ou product_name"))
+        if kind == "shipping":
+            for f in ("days_min", "days_max", "processing_days"):
+                if r.get(f) is not None and r[f] < 0:
+                    errors.append(RowError(n, f, "prazo negativo"))
         if kind == "shipping" and r.get("days_min") is not None and r.get("days_max") is not None \
                 and r["days_min"] > r["days_max"]:
             errors.append(RowError(n, "days_min", "days_min > days_max"))

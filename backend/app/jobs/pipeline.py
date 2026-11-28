@@ -34,7 +34,7 @@ from app.models import (
 from app.providers.base import ProviderUnavailable, ShippingRequest
 from app.reports.builder import build_csv, build_markdown
 from app.services import catalog
-from app.services.analysis import analyze, build_context, load_fx, restricted_hits
+from app.services.analysis import analyze, build_context, fx_age_h, load_fx, restricted_hits
 from app.services.app_config import AppConfig, load_config
 from app.services.finance import FxMissing
 from app.services.registry import Registry
@@ -352,8 +352,9 @@ def _refresh_fx(ctx: RunContext, cfg: AppConfig, registry: Registry, params: Run
     today = datetime.now(UTC).date()
     for cur in sorted(needed):
         latest = db.scalar(select(FxRate).where(FxRate.base == cur, FxRate.quote == "BRL")
-                           .order_by(FxRate.collected_at.desc()).limit(1))
-        if latest and (utcnow() - latest.collected_at) < timedelta(hours=cfg.ttl.fx_hours):
+                           .order_by(FxRate.rate_date.desc(), FxRate.collected_at.desc()).limit(1))
+        # mesma idade usada por load_fx (data da cotação na fonte), senão uma taxa antiga importada hoje bloqueia o BCB
+        if latest and fx_age_h(latest) <= cfg.ttl.fx_hours:
             continue
         if not registry.fx.enabled:
             if not latest:

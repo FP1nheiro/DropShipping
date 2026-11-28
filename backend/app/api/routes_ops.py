@@ -175,7 +175,8 @@ async def _read_upload(file: UploadFile, limit: int) -> bytes:
 async def import_preview(kind: str = Form(...), file: UploadFile = File(...), context: str | None = Form(None),
                          db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
     raw = await _read_upload(file, settings.max_upload_bytes)
-    parsed = imports.parse_csv(kind, raw, max_bytes=settings.max_upload_bytes, context=_context(context))
+    parsed = imports.parse_csv(kind, raw, max_bytes=settings.max_upload_bytes, context=_context(context),
+                                markets=imports.known_markets(db))
     summary = parsed.summary()
     if kind == "products":
         sugg = []
@@ -196,7 +197,8 @@ async def import_commit(kind: str = Form(...), file: UploadFile = File(...), tok
                         allow_partial: bool = Form(False), context: str | None = Form(None),
                         db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
     raw = await _read_upload(file, settings.max_upload_bytes)
-    parsed = imports.parse_csv(kind, raw, max_bytes=settings.max_upload_bytes, context=_context(context))
+    parsed = imports.parse_csv(kind, raw, max_bytes=settings.max_upload_bytes, context=_context(context),
+                                markets=imports.known_markets(db))
     cfg = load_config(db)
     result = imports.commit_import(db, parsed, filename=file.filename, allow_partial=allow_partial,
                                    demo=settings.demo_mode, token=token, ttl_hours=cfg.ttl.model_dump())

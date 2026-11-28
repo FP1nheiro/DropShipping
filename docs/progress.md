@@ -7,7 +7,7 @@ scripts). Alvo do usuário: Windows (Ryzen 7 5800X, 32 GB) — não testado em W
 Feito:
 - Especificação versionada na raiz. Contrato CJ conferido na documentação oficial (28/11/2026).
 - Backend completo do P0 (ver `implementation-plan.md`), CLI, scheduler, relatórios, demo isolada.
-- Testes backend: `cd backend && uv run pytest -q` → **174 passed** (unit + integração; sem rede externa); `ruff check` limpo.
+- Testes backend: `cd backend && uv run pytest -q` → **181 passed** (unit + integração; sem rede externa); `ruff check` limpo.
 - `.\scripts\test.ps1 -BackendOnly` e `.\scripts\cli.ps1 providers status` executados com sucesso em pwsh 7 (Linux).
 - Fluxo demo ponta a ponta: `demo seed` → `--demo research run --no-discover` → 3 `review_ready`,
   2 `below_target`, 5 `blocked`, 1 `not_viable`, demais `needs_evidence`.
@@ -78,3 +78,7 @@ Revisão automática do PR #1 (5 achados, todos confirmados e corrigidos com tes
 - Décima terceira rodada: score de criativo só conta anúncios do mercado-alvo; teto de custo e ordem de
   cotação comparam o custo em USD (câmbio vigente), não o preço nominal; `/scenarios/calculate` recusa
   valores monetários negativos.
+- Décima quarta rodada: importações recusam mercado fora do catálogo `markets` (sinal que nunca seria analisado),
+  prazos de frete negativos e ofertas de concorrente sem `includes_tax` explícito (ofertas legadas sem esse campo
+  ficam fora da mediana); a renovação de câmbio usa a mesma idade de `load_fx` (data da cotação), então uma taxa
+  antiga importada hoje não bloqueia mais o BCB.

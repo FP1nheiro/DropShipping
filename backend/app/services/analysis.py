@@ -84,7 +84,7 @@ def restricted_hits(product: Product, cfg: AppConfig) -> list[str]:
     return hits
 
 
-def _fx_age_h(r: FxRate) -> Decimal:
+def fx_age_h(r: FxRate) -> Decimal:
     """Idade da taxa: a maior entre coleta e data da cotação na fonte (fins de semana não contam, PTAX não publica)."""
     by_collect = _age_h(r.collected_at)
     end_of_rate_day = datetime.combine(r.rate_date, datetime.max.time())
@@ -101,7 +101,7 @@ def load_fx(db: Session, max_age_hours: int | None = None) -> tuple[FxTable, dic
     for r in db.scalars(select(FxRate).order_by(FxRate.rate_date.asc(), FxRate.collected_at.asc())):
         latest[(r.base, r.quote)] = r
     if max_age_hours is not None:
-        latest = {k: r for k, r in latest.items() if _fx_age_h(r) <= max_age_hours}
+        latest = {k: r for k, r in latest.items() if fx_age_h(r) <= max_age_hours}
     for (b, q), r in latest.items():
         table.add(FxQuote(b, q, r.rate, r.rate_date, r.source))
     return table, latest
@@ -315,6 +315,10 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
             continue
         try:
             total = o.price + (o.shipping_price or Decimal(0))
+            if o.includes_tax is None:
+                # sem saber se o preço tem tributo, a mediana poderia subestimar o preço bruto
+                missing.append("oferta ignorada: includes_tax não informado")
+                continue
             if o.includes_tax is False:
                 # preço sem tributo: normaliza para bruto, pois o cenário desconta o tributo cobrado do cliente
                 if not tax:

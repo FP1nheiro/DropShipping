@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.db.session import session_scope
 from app.jobs import locks
 from app.jobs.pipeline import RunParams, create_run, execute_run
-from app.models import Evidence, JobRun, Opportunity, Product, ShippingQuote
+from app.models import Evidence, FxRate, JobRun, Opportunity, Product, ShippingQuote
 from app.providers.cj import CjProvider
 from app.services.app_config import load_config, save_config
 from app.services.registry import Registry
@@ -466,3 +466,48 @@ def test_cost_ceiling_and_quote_order_use_usd_equivalent(settings, db):
         names = {s.get(Product, o.product_id).name for o in s.scalars(select(Opportunity).where(Opportunity.run_id == rid))}
         assert "Caro JPY" not in names  # ~US$ 6.364 > teto
         assert "Barato JPY" in names
+
+
+def test_competitor_with_unknown_tax_status_is_left_out_of_price(settings, db):
+    """Oferta legada sem includes_tax não entra na mediana como se já tivesse tributo."""
+    from app.models import CompetitorOffer
+
+    seed_real_like(db)
+    for o in db.scalars(select(CompetitorOffer).where(CompetitorOffer.market == "US")):
+        o.includes_tax = None
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        us = s.scalar(select(Opportunity).where(Opportunity.run_id == rid, Opportunity.market == "US"))
+        assert us.price_basis == "markup_assumed"  # sem mediana de concorrentes: hipótese explícita
+        assert any("includes_tax não informado" in m for m in us.missing)
+
+
+def test_fx_refresh_uses_source_date_not_import_time(settings, db):
+    """Taxa antiga importada hoje não pode bloquear a busca no BCB."""
+    from datetime import date, timedelta
+
+    from tests.integration.helpers import commit
+
+    seed_real_like(db)
+    old = (date.today() - timedelta(days=20)).isoformat()
+    db.execute(FxRate.__table__.delete())
+    commit(db, "fx", f"base,quote,rate,rate_date,source,source_url\nUSD,BRL,5.50,{old},teste,\n")
+    db.commit()
+
+    calls: list[str] = []
+
+    class FakeFx:
+        enabled = True
+
+        def fetch_latest(self, cur, day):
+            calls.append(cur)
+            return None
+
+        def health(self):
+            return {}
+
+    reg = Registry(settings, settings.active_db_path)
+    reg.fx = FakeFx()
+    run_once(settings, reg)
+    assert "USD" in calls
