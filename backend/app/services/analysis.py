@@ -331,7 +331,11 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
             stale += 1  # preço vencido não define preço sugerido (o score de concorrência só decai)
             continue
         try:
-            total = o.price + (o.shipping_price or Decimal(0))
+            if o.shipping_price is None:
+                # frete desconhecido não é frete grátis: o preço entregue ficaria subestimado
+                missing.append("oferta ignorada: frete do concorrente não informado (use 0 se for grátis)")
+                continue
+            total = o.price + o.shipping_price
             if o.includes_tax is None:
                 # sem saber se o preço tem tributo, a mediana poderia subestimar o preço bruto
                 missing.append("oferta ignorada: includes_tax não informado")

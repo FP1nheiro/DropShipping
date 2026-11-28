@@ -511,3 +511,18 @@ def test_fx_refresh_uses_source_date_not_import_time(settings, db):
     reg.fx = FakeFx()
     run_once(settings, reg)
     assert "USD" in calls
+
+
+def test_competitor_with_unknown_shipping_is_left_out_of_price(settings, db):
+    """Frete de concorrente em branco (dado legado) não vira frete grátis na mediana."""
+    from app.models import CompetitorOffer
+
+    seed_real_like(db)
+    for o in db.scalars(select(CompetitorOffer).where(CompetitorOffer.market == "US")):
+        o.shipping_price = None
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        us = s.scalar(select(Opportunity).where(Opportunity.run_id == rid, Opportunity.market == "US"))
+        assert us.price_basis == "markup_assumed"
+        assert any("frete do concorrente não informado" in m for m in us.missing)

@@ -265,3 +265,10 @@ def test_same_ad_in_two_markets_keeps_both_observations(db):
     obs = {o.market: o for o in db.scalars(select(AdObservation).where(AdObservation.canonical_ref == "AD-1"))}
     assert set(obs) == {"US", "GB"}
     assert str(obs["US"].last_seen) == "2026-11-25"  # reimportação no mesmo mercado atualiza, não duplica
+
+
+def test_competitor_requires_explicit_shipping_price():
+    text = ("product_id,product_name,market,url,seller,price,currency,shipping_price,bundle_qty,includes_tax,observed_at\n"
+            ",X,US,https://example.com/a,s,10,USD,,1,true,2026-11-27\n")
+    parsed = imports.parse_csv("competitors", text.encode(), max_bytes=10**6)
+    assert [(e.field, e.message) for e in parsed.errors] == [("shipping_price", "obrigatório")]

@@ -87,7 +87,8 @@ TEMPLATES: dict[str, Template] = {t.kind: t for t in [
     ], "Frete por variante/destino/CEP com prazo."),
     Template("competitors", "Ofertas de concorrentes", [
         *PRODUCT_REF, Col("market", True, "country"), Col("url", True, "url"), Col("seller"),
-        Col("price", True, "decimal"), Col("currency", True, "currency"), Col("shipping_price", kind="decimal"),
+        Col("price", True, "decimal"), Col("currency", True, "currency"),
+        Col("shipping_price", True, "decimal", help="0 se o frete é grátis"),
         Col("bundle_qty", kind="int"), Col("includes_tax", True, "bool", help="true se o preço já inclui tributo"),
         Col("observed_at", True, "datetime"),
     ], "Preços públicos comparáveis (3–5 por mercado). Distinguir bundle, frete e impostos."),
