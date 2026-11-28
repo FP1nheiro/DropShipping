@@ -202,6 +202,9 @@ def evaluate_gates(g: GateInput) -> tuple[str, list[str]]:
             reasons.append(f"evidência essencial {name}: {state}")
     if g.capacity_orders is None:
         reasons.append("capacidade de caixa desconhecida (sem câmbio USD/BRL ou custo antecipado)")
+    if g.margin_pre_ads is None:
+        # ex.: tarifa fixa do gateway em moeda sem câmbio vigente — sem margem não há como aprovar
+        reasons.append("margem pré-ads não calculável (ver itens ausentes do cenário)")
     if reasons:
         return "needs_evidence", reasons
     if g.confidence < g.min_confidence:

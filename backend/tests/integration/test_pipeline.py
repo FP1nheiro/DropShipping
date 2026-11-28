@@ -526,3 +526,13 @@ def test_competitor_with_unknown_shipping_is_left_out_of_price(settings, db):
         us = s.scalar(select(Opportunity).where(Opportunity.run_id == rid, Opportunity.market == "US"))
         assert us.price_basis == "markup_assumed"
         assert any("frete do concorrente não informado" in m for m in us.missing)
+
+
+def test_quote_priority_counts_only_demand_in_requested_markets(db):
+    """Sinal de demanda em mercado fora da execução não dá prioridade de cotação."""
+    from app.jobs.pipeline import demand_markets
+
+    seed_real_like(db)  # sinais de demanda em US
+    pid = db.scalar(select(Product.id).where(Product.name == "Test Organizer"))
+    assert demand_markets(db, [pid], ["US", "GB"]) == {pid: {"US"}}
+    assert demand_markets(db, [pid], ["DE", "FR"]) == {}

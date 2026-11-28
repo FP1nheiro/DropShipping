@@ -283,9 +283,7 @@ def _pipeline(ctx: RunContext, settings: Settings, registry: Registry) -> None:
     ctx.stage("signals", candidates=len(candidates))
     markets = {m.code: m for m in db.scalars(select(Market).where(Market.code.in_(params.countries)))}
     product_ids = list({lst.variant.product_id for lst in candidates})
-    signal_markets: dict[int, set[str]] = {}
-    for s in db.scalars(select(MarketSignal).where(MarketSignal.product_id.in_(product_ids))):
-        signal_markets.setdefault(s.product_id, set()).add(s.market)
+    signal_markets = demand_markets(db, product_ids, params.countries)
     market_plan: dict[int, list[str]] = {}
     for lst in candidates:
         pid = lst.variant.product_id
@@ -343,6 +341,15 @@ def _pipeline(ctx: RunContext, settings: Settings, registry: Registry) -> None:
     # 7. Comparação e watchlist
     ctx.stage("compare")
     _compare_previous(ctx)
+
+
+def demand_markets(db: Session, product_ids: list[int], countries: list[str]) -> dict[int, set[str]]:
+    """Mercados com sinal de demanda por produto, só entre os pedidos na execução (priorizam as cotações)."""
+    out: dict[int, set[str]] = {}
+    for s in db.scalars(select(MarketSignal).where(MarketSignal.product_id.in_(product_ids),
+                                                   MarketSignal.market.in_(countries))):
+        out.setdefault(s.product_id, set()).add(s.market)
+    return out
 
 
 def _refresh_fx(ctx: RunContext, cfg: AppConfig, registry: Registry, params: RunParams) -> None:

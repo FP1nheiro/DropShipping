@@ -7,7 +7,7 @@ scripts). Alvo do usuário: Windows (Ryzen 7 5800X, 32 GB) — não testado em W
 Feito:
 - Especificação versionada na raiz. Contrato CJ conferido na documentação oficial (28/11/2026).
 - Backend completo do P0 (ver `implementation-plan.md`), CLI, scheduler, relatórios, demo isolada.
-- Testes backend: `cd backend && uv run pytest -q` → **198 passed** (unit + integração; sem rede externa); `ruff check` limpo.
+- Testes backend: `cd backend && uv run pytest -q` → **200 passed** (unit + integração; sem rede externa); `ruff check` limpo.
 - `.\scripts\test.ps1 -BackendOnly` e `.\scripts\cli.ps1 providers status` executados com sucesso em pwsh 7 (Linux).
 - Fluxo demo ponta a ponta: `demo seed` → `--demo research run --no-discover` → 3 `review_ready`,
   2 `below_target`, 5 `blocked`, 1 `not_viable`, demais `needs_evidence`.
@@ -92,3 +92,5 @@ Revisão automática do PR #1 (5 achados, todos confirmados e corrigidos com tes
   de que os modelos batem com as migrations).
 - Décima oitava rodada: `shipping_price` de concorrente é obrigatório (0 = grátis explícito); oferta legada sem
   frete fica fora da mediana do preço sugerido, com motivo em `missing`.
+- Décima nona rodada: gate exige margem pré-ads calculável para `review_ready` (sem ela → `needs_evidence`);
+  prioridade de cotação conta só demanda nos mercados pedidos na execução (`pipeline.demand_markets`).

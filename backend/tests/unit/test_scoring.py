@@ -146,3 +146,9 @@ def test_future_source_time_has_unknown_age_not_zero():
     assert _age_h(_now() + timedelta(minutes=1)) == 0  # tolerância de relógio
     assert _day_end_age_h(_now().date() + timedelta(days=1)) == UNKNOWN_AGE_H
     assert _day_end_age_h(_now().date()) == 0
+
+
+def test_gate_requires_calculable_margin():
+    """Margem None (ex.: tarifa fixa sem câmbio) não pode virar review_ready."""
+    status, reasons = evaluate_gates(gate(margin_pre_ads=None))
+    assert status == "needs_evidence" and any("margem pré-ads não calculável" in r for r in reasons)
