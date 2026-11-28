@@ -7,7 +7,7 @@ scripts). Alvo do usuário: Windows (Ryzen 7 5800X, 32 GB) — não testado em W
 Feito:
 - Especificação versionada na raiz. Contrato CJ conferido na documentação oficial (28/11/2026).
 - Backend completo do P0 (ver `implementation-plan.md`), CLI, scheduler, relatórios, demo isolada.
-- Testes backend: `cd backend && uv run pytest -q` → **153 passed** (unit + integração; sem rede externa); `ruff check` limpo.
+- Testes backend: `cd backend && uv run pytest -q` → **154 passed** (unit + integração; sem rede externa); `ruff check` limpo.
 - `.\scripts\test.ps1 -BackendOnly` e `.\scripts\cli.ps1 providers status` executados com sucesso em pwsh 7 (Linux).
 - Fluxo demo ponta a ponta: `demo seed` → `--demo research run --no-discover` → 3 `review_ready`,
   2 `below_target`, 5 `blocked`, 1 `not_viable`, demais `needs_evidence`.
@@ -49,3 +49,6 @@ Revisão automática do PR #1 (5 achados, todos confirmados e corrigidos com tes
   `review_ready`; `schedule_cron`/`timezone` inválidos são recusados ao salvar; checagem de orçamento CJ +
   envio serializados por processo (limitação: API e scheduler são processos distintos — sobreposição entre
   eles pode exceder o orçamento local em no máximo uma chamada).
+- Quarta rodada: preço sugerido por mediana ignora ofertas de concorrente vencidas (TTL `competitors_hours`) e
+  converte ofertas `includes_tax=false` para preço bruto com o `collected_tax_rate` do mercado (sem tributo
+  conhecido, a oferta é ignorada e o motivo aparece em "faltando").

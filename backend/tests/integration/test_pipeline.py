@@ -202,3 +202,28 @@ def test_multi_unit_quote_is_not_used_as_per_order_shipping(settings, db):
                                                  Opportunity.listing_id == gb.listing_id))
         assert gb2.landed_cost_usd == gb.landed_cost_usd and gb2.status == gb.status
         assert gb2.delivery_days_max != 8
+
+
+def test_suggested_price_ignores_stale_offers_and_grosses_up_tax_exclusive(settings, db):
+    """Regressões: oferta vencida não entra na mediana; preço sem tributo vira bruto antes do cenário."""
+    from datetime import date, timedelta
+
+    from tests.integration.helpers import commit
+
+    seed_real_like(db)
+    old = (date.today() - timedelta(days=60)).isoformat()
+    today = date.today().isoformat()
+    commit(db, "competitors",
+           "product_id,product_name,market,url,seller,price,currency,shipping_price,bundle_qty,includes_tax,observed_at\n"
+           f",Test Organizer,US,https://example.com/old,Z,999.00,USD,0,1,true,{old}\n"
+           f",Test Organizer,GB,https://example.com/gb,G,10.00,GBP,0,1,false,{today}\n")
+    commit(db, "costs", "market,key,value,currency,source_url,verified_at,evidence_type,notes\n"
+                        "GB,collected_tax_rate,0.20,,,,observed,teste\n")
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        opps = {o.market: o for o in s.scalars(select(Opportunity).where(Opportunity.run_id == rid))
+                if s.get(Product, o.product_id).name == "Test Organizer"}
+        assert opps["US"].suggested_price == Decimal("28.99")  # 999 vencido fora da mediana
+        assert any("vencidas" in m for m in opps["US"].missing)
+        assert opps["GB"].suggested_price == Decimal("12.00") and opps["GB"].price_currency == "GBP"

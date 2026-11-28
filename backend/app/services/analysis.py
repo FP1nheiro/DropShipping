@@ -276,13 +276,25 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
     offers = list(db.scalars(select(CompetitorOffer).where(CompetitorOffer.product_id == product.id,
                                                            CompetitorOffer.market == market_code)))
     unit_prices: list[Decimal] = []
+    stale = 0
     for o in offers:
+        if _age_h(o.observed_at) > ttl.competitors_hours:
+            stale += 1  # preço vencido não define preço sugerido (o score de concorrência só decai)
+            continue
         try:
             total = o.price + (o.shipping_price or Decimal(0))
+            if o.includes_tax is False:
+                # preço sem tributo: normaliza para bruto, pois o cenário desconta o tributo cobrado do cliente
+                if not tax:
+                    missing.append(f"oferta sem tributo ignorada: falta collected_tax_rate de {market_code}")
+                    continue
+                total = total * (1 + tax.value)
             unit_prices.append(ctx.fx.convert(Money(total / max(1, o.bundle_qty), o.currency), market.currency).amount)
             evidence_ids.append(o.evidence_id)
         except FxMissing:
             missing.append(f"câmbio {o.currency}->{market.currency}")
+    if stale:
+        missing.append(f"{stale} oferta(s) de concorrente vencidas (> {ttl.competitors_hours}h) ignoradas no preço sugerido")
     price_basis: str | None = None
     price_final: Money | None = None
     if unit_prices:
