@@ -217,8 +217,10 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
             > ttl.price_hours else "ok"
 
     # ---------------- frete
+    # análise é por pedido de 1 unidade: cotações multi-unidade não são comparáveis
     quotes = list(db.scalars(select(ShippingQuote).where(ShippingQuote.listing_id == listing.id,
-                                                         ShippingQuote.dest_country == market_code)
+                                                         ShippingQuote.dest_country == market_code,
+                                                         ShippingQuote.quantity == 1)
                              .order_by(ShippingQuote.collected_at.desc()).limit(20)))
     valid = [q for q in quotes if q.valid_until is None or q.valid_until >= _now()]
     pool = valid or quotes

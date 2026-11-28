@@ -176,3 +176,29 @@ def test_cj_quote_lands_on_analyzed_listing_and_includes_fees(settings, db, cj_m
     queries_before = sum(1 for _, p in cj_mock.calls if p == "/product/query")
     run_once(settings, reg, discover=False, max_quoted=2)
     assert sum(1 for _, p in cj_mock.calls if p == "/product/query") == queries_before
+
+
+def test_multi_unit_quote_is_not_used_as_per_order_shipping(settings, db):
+    """Cotação de 5 unidades (ex.: pedida na tela de fornecedores) não pode virar frete de 1 pedido."""
+    from datetime import timedelta
+
+    from app.db.base import utcnow
+    from app.models import SupplierListing
+
+    seed_real_like(db)
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        gb = s.scalar(select(Opportunity).where(Opportunity.run_id == rid, Opportunity.market == "GB"))
+        assert gb.landed_cost_usd is None or "frete" in " ".join(gb.missing or [])
+        lst = s.get(SupplierListing, gb.listing_id)
+        ev = s.get(Evidence, s.scalar(select(Evidence.id).limit(1)))
+        s.add(ShippingQuote(listing_id=lst.id, origin_country="CN", dest_country="GB", method="Bulk x5", quantity=5,
+                            cost=Decimal("0.50"), currency="USD", days_min=5, days_max=8, evidence_id=ev.id,
+                            collected_at=utcnow(), valid_until=utcnow() + timedelta(days=1)))
+    rid2, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        gb2 = s.scalar(select(Opportunity).where(Opportunity.run_id == rid2, Opportunity.market == "GB",
+                                                 Opportunity.listing_id == gb.listing_id))
+        assert gb2.landed_cost_usd == gb.landed_cost_usd and gb2.status == gb.status
+        assert gb2.delivery_days_max != 8

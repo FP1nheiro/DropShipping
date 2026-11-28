@@ -410,7 +410,8 @@ def shipping_quote(body: QuoteIn, db: Session = Depends(get_db), reg: Registry =
                                   observed_at=o.collected_at.replace(tzinfo=None),
                                   expires_at=utcnow() + timedelta(hours=cfg.ttl.shipping_hours))
         q = catalog.add_shipping_quote(db, lst, origin_country=origin, dest_country=market.code, postcode=pc,
-                                       method=o.method, quantity=body.quantity, cost=o.cost, currency=o.currency,
+                                       method=o.method, quantity=body.quantity,
+                                       cost=o.total_cost if o.total_cost is not None else o.cost, currency=o.currency,
                                        days_min=o.days_min, days_max=o.days_max, processing_days=None,
                                        tracking=o.tracking, tax_status="unknown", taxes_fee=o.taxes_fee,
                                        evidence_id=ev.id, collected_at=utcnow(),

@@ -407,6 +407,7 @@ def _ensure_variant_details(ctx: RunContext, registry: Registry, lst: SupplierLi
 def _has_fresh_quote(db: Session, listing_id: int, market_code: str) -> bool:
     return db.scalar(select(ShippingQuote.id).where(ShippingQuote.listing_id == listing_id,
                                                     ShippingQuote.dest_country == market_code,
+                                                    ShippingQuote.quantity == 1,
                                                     ShippingQuote.valid_until >= utcnow()).limit(1)) is not None
 
 
