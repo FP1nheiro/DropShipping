@@ -249,10 +249,12 @@ def _pipeline(ctx: RunContext, settings: Settings, registry: Registry) -> None:
 
     # 5. Frete somente para os candidatos promissores
     ctx.stage("shipping")
+    # listing efetivamente analisado por (candidato, mercado): a cotação CJ pode ficar numa listing por variante
+    analysis_target: dict[tuple[int, str], SupplierListing] = {}
     for i, lst in enumerate(candidates[: params.max_quoted]):
         ctx.check_cancel()
         for mcode in market_plan[lst.id]:
-            _ensure_quote(ctx, cfg, registry, lst, markets[mcode], cj_ready)
+            analysis_target[(lst.id, mcode)] = _ensure_quote(ctx, cfg, registry, lst, markets[mcode], cj_ready)
         ctx.run.progress = {**(ctx.run.progress or {}), "quoted_candidates": i + 1}
         ctx.commit()
     for lst in candidates[params.max_quoted:]:
@@ -264,7 +266,8 @@ def _pipeline(ctx: RunContext, settings: Settings, registry: Registry) -> None:
     for lst in candidates:
         ctx.check_cancel()
         for mcode in market_plan[lst.id]:
-            res = analyze(db, actx, lst, mcode, demo=settings.demo_mode)
+            target = analysis_target.get((lst.id, mcode), lst)
+            res = analyze(db, actx, target, mcode, demo=settings.demo_mode)
             sr = res["score"]
             db.add(Opportunity(
                 run_id=ctx.run.id, product_id=res["product_id"], variant_id=res["variant_id"],
@@ -369,6 +372,11 @@ def _ensure_variant_details(ctx: RunContext, registry: Registry, lst: SupplierLi
     """Para listings CJ sem vid, busca detalhes (10 pontos) e cria listings por variante."""
     if lst.provider != "cj" or lst.external_variant_id:
         return [lst]
+    known = list(ctx.db.scalars(select(SupplierListing).where(
+        SupplierListing.provider == "cj", SupplierListing.external_id == lst.external_id,
+        SupplierListing.external_variant_id.is_not(None), SupplierListing.external_variant_id != "").order_by(SupplierListing.id)))
+    if known:
+        return known[:5]
     try:
         detail = registry.cj.get_product(lst.external_id)
     except ProviderUnavailable as exc:
@@ -396,44 +404,56 @@ def _ensure_variant_details(ctx: RunContext, registry: Registry, lst: SupplierLi
     return out
 
 
+def _has_fresh_quote(db: Session, listing_id: int, market_code: str) -> bool:
+    return db.scalar(select(ShippingQuote.id).where(ShippingQuote.listing_id == listing_id,
+                                                    ShippingQuote.dest_country == market_code,
+                                                    ShippingQuote.valid_until >= utcnow()).limit(1)) is not None
+
+
 def _ensure_quote(ctx: RunContext, cfg: AppConfig, registry: Registry, lst: SupplierListing, market: Market,
-                  cj_ready: bool) -> None:
+                  cj_ready: bool) -> SupplierListing:
+    """Garante cotação de frete e devolve a listing que deve ser analisada (a que recebeu a cotação)."""
     db = ctx.db
-    fresh = db.scalar(select(ShippingQuote).where(ShippingQuote.listing_id == lst.id,
-                                                  ShippingQuote.dest_country == market.code,
-                                                  ShippingQuote.valid_until >= utcnow()).limit(1))
-    if fresh:
+    if _has_fresh_quote(db, lst.id, market.code):
         ctx.counters["quotes_cached"] += 1
-        return
+        return lst
     if not (cj_ready and lst.provider == "cj"):
         ctx.pending.append(f"Importar frete de {lst.supplier.name} {lst.external_id} para {market.code}")
-        return
+        return lst
     targets = _ensure_variant_details(ctx, registry, lst)
-    for t in targets[:1]:  # 1 variante representativa por mercado na etapa de cotação
-        origins = sorted({i.country_code for i in db.scalars(
-            select(InventorySnapshot).where(InventorySnapshot.listing_id == t.id))
-            if i.country_code and (i.quantity or 0) > 0}) or ["CN"]
-        origin = market.code if market.code in origins else origins[0]
-        pc = (market.representative_postcodes or [None])[0]
-        try:
-            options = registry.cj.quote_shipping(ShippingRequest(t.external_variant_id, origin, market.code, pc))
-        except ProviderUnavailable as exc:
-            ctx.counters["provider_calls_failed"] += 1
-            ctx.unavailable_source(f"CJ freightCalculate: {exc.message}")
-            return
-        ctx.counters["quotes_fetched"] += 1
-        for o in options[:5]:
-            ev = catalog.new_evidence(db, provider="cj", evidence_type="observed",
-                                      source_ref=f"freightCalculate:{t.external_variant_id}:{origin}->{market.code}",
-                                      geo=market.code, units="USD", observed_at=o.collected_at.replace(tzinfo=None),
-                                      notes=f"CEP representativo {pc}; cobertura limitada",
-                                      expires_at=utcnow() + timedelta(hours=cfg.ttl.shipping_hours))
-            catalog.add_shipping_quote(db, t, origin_country=origin, dest_country=market.code, postcode=pc,
-                                       method=o.method, cost=o.cost, currency=o.currency, days_min=o.days_min,
-                                       days_max=o.days_max, processing_days=None, tracking=o.tracking,
-                                       tax_status="unknown", taxes_fee=o.taxes_fee, evidence_id=ev.id,
-                                       collected_at=utcnow(), valid_until=utcnow() + timedelta(hours=cfg.ttl.shipping_hours))
-        ctx.commit()
+    if not targets:
+        return lst
+    t = targets[0]  # 1 variante representativa por mercado na etapa de cotação
+    if _has_fresh_quote(db, t.id, market.code):
+        ctx.counters["quotes_cached"] += 1
+        return t
+    origins = sorted({i.country_code for i in db.scalars(
+        select(InventorySnapshot).where(InventorySnapshot.listing_id == t.id))
+        if i.country_code and (i.quantity or 0) > 0}) or ["CN"]
+    origin = market.code if market.code in origins else origins[0]
+    pc = (market.representative_postcodes or [None])[0]
+    try:
+        options = registry.cj.quote_shipping(ShippingRequest(t.external_variant_id, origin, market.code, pc))
+    except ProviderUnavailable as exc:
+        ctx.counters["provider_calls_failed"] += 1
+        ctx.unavailable_source(f"CJ freightCalculate: {exc.message}")
+        return t
+    ctx.counters["quotes_fetched"] += 1
+    for o in options[:5]:
+        ev = catalog.new_evidence(db, provider="cj", evidence_type="observed",
+                                  source_ref=f"freightCalculate:{t.external_variant_id}:{origin}->{market.code}",
+                                  geo=market.code, units="USD", observed_at=o.collected_at.replace(tzinfo=None),
+                                  notes=f"CEP representativo {pc}; cobertura limitada",
+                                  expires_at=utcnow() + timedelta(hours=cfg.ttl.shipping_hours))
+        catalog.add_shipping_quote(db, t, origin_country=origin, dest_country=market.code, postcode=pc,
+                                   # totalPostageFee = postagem + impostos/desembaraço/tarifas (doc CJ)
+                                   method=o.method, cost=o.total_cost if o.total_cost is not None else o.cost,
+                                   currency=o.currency, days_min=o.days_min,
+                                   days_max=o.days_max, processing_days=None, tracking=o.tracking,
+                                   tax_status="unknown", taxes_fee=o.taxes_fee, evidence_id=ev.id,
+                                   collected_at=utcnow(), valid_until=utcnow() + timedelta(hours=cfg.ttl.shipping_hours))
+    ctx.commit()
+    return t
 
 
 def _compare_previous(ctx: RunContext) -> None:

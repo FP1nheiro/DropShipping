@@ -179,14 +179,20 @@ def _parse_dt(s: str) -> datetime:
     return dt
 
 
+_INT_PLAIN = re.compile(r"-?\d+")
+_INT_GROUPED_DOT = re.compile(r"-?\d{1,3}(?:\.\d{3})+")
+_INT_GROUPED_COMMA = re.compile(r"-?\d{1,3}(?:,\d{3})+")
+
+
 def _parse_value(col: Col, raw: str) -> Any:
     v = raw.strip()
     if col.kind == "decimal":
         d = parse_decimal_locale(v)
         return d
     if col.kind == "int":
-        if not re.fullmatch(r"-?\d+", v.replace(".", "").replace(",", "")):
-            raise ValueError("inteiro inválido")
+        # aceita "1500", "1.500", "1,500", "12.100.000"; rejeita frações como "1.5" ou "1,50"
+        if not (_INT_PLAIN.fullmatch(v) or _INT_GROUPED_DOT.fullmatch(v) or _INT_GROUPED_COMMA.fullmatch(v)):
+            raise ValueError("inteiro inválido (frações não são aceitas)")
         return int(v.replace(".", "").replace(",", ""))
     if col.kind == "date":
         return date.fromisoformat(v[:10])

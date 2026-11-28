@@ -92,6 +92,10 @@ class AppConfig(BaseModel):
         self.countries = [c.strip().upper() for c in self.countries if c.strip()]
         if not self.countries or any(len(c) != 2 or not c.isalpha() for c in self.countries):
             raise ValueError("países devem ser ISO 3166-1 alpha-2")
+        from app.services.markets import SUPPORTED_MARKETS
+        unsupported = [c for c in self.countries if c not in SUPPORTED_MARKETS]
+        if unsupported:
+            raise ValueError(f"mercados sem metadados cadastrados: {unsupported}; suportados: {sorted(SUPPORTED_MARKETS)}")
         if any(v not in {"low", "medium", "high"} for v in self.category_risk.values()):
             raise ValueError("category_risk aceita low|medium|high")
         parts = self.schedule_cron.split()

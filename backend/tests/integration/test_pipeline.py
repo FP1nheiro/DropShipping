@@ -152,3 +152,27 @@ def test_second_run_compares_with_previous(settings, db):
     rid2, _ = run_once(settings, reg)
     with session_scope(settings.active_db_path) as s:
         assert s.get(JobRun, rid2).progress["comparison"]["previous_run_id"] == rid2 - 1
+
+
+def test_cj_quote_lands_on_analyzed_listing_and_includes_fees(settings, db, cj_mock):
+    """Regressões: (1) a oportunidade usa a listing por variante que recebeu a cotação;
+    (2) custo do frete = totalPostageFee (postagem + impostos/desembaraço), não só logisticPrice;
+    (3) execução seguinte reaproveita variantes conhecidas sem gastar /product/query de novo."""
+    freight = {"code": 200, "result": True, "message": "Success", "requestId": "fee", "success": True,
+               "data": [{"logisticAging": "6-9", "logisticPrice": 3.75, "logisticName": "CJPacket Fee",
+                         "taxesFee": 1.20, "clearanceOperationFee": 0.30, "totalPostageFee": 5.25}]}
+    cj_mock.queue("/logistic/freightCalculate", *[httpx.Response(200, json=freight) for _ in range(20)])
+    reg = Registry(settings, settings.active_db_path)
+    reg.cj = CjProvider(api_key="TEST-KEY", enabled=True, transport=httpx.MockTransport(cj_mock),
+                        points_spent_today=reg.cj_usage.spent_today, on_usage=reg.cj_usage, sleep=lambda s: None)
+    db.commit()
+    rid, _ = run_once(settings, reg, discover=True, search_terms=["drawer organizer"], max_products=2, max_quoted=2)
+    with session_scope(settings.active_db_path) as s:
+        quotes = list(s.scalars(select(ShippingQuote).where(ShippingQuote.method == "CJPacket Fee")))
+        assert quotes and all(q.cost == Decimal("5.25") for q in quotes)
+        quoted = {(q.listing_id, q.dest_country) for q in quotes}
+        opps = {(o.listing_id, o.market) for o in s.scalars(select(Opportunity).where(Opportunity.run_id == rid))}
+        assert quoted <= opps, "cotação paga precisa chegar à oportunidade analisada"
+    queries_before = sum(1 for _, p in cj_mock.calls if p == "/product/query")
+    run_once(settings, reg, discover=False, max_quoted=2)
+    assert sum(1 for _, p in cj_mock.calls if p == "/product/query") == queries_before

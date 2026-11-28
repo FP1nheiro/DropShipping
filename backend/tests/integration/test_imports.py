@@ -142,3 +142,20 @@ def test_competitor_unknown_product_reference_fails_atomically(db):
 
 def test_template_csv_header_only():
     assert imports.template_csv("fx").strip() == "base,quote,rate,rate_date,source,source_url"
+
+
+@pytest.mark.parametrize("raw,expected", [("1500", 1500), ("1.500", 1500), ("1,500", 1500), ("12.100.000", 12100000), ("-3", -3)])
+def test_int_column_accepts_thousand_separators(raw, expected):
+    assert imports._parse_value(imports.Col("x", kind="int"), raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["1.5", "1,50", "1.5000", "12.10", "abc", "1.500,5"])
+def test_int_column_rejects_fractions(raw):
+    with pytest.raises(ValueError):
+        imports._parse_value(imports.Col("x", kind="int"), raw)
+
+
+def test_fractional_stock_is_row_error_not_inflated(db):
+    bad = PRODUCTS.replace(",100,50,CN,", ",100,1.5,CN,")
+    parsed = imports.parse_csv("products", bad.encode(), max_bytes=10**6)
+    assert any(e.field == "stock_qty" for e in parsed.errors)

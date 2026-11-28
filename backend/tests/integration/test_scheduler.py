@@ -51,3 +51,35 @@ def test_scheduled_run_executes_and_finishes(settings):
     assert status in ("completed", "partial")
     with session_scope(settings.active_db_path) as db:
         assert db.query(JobRun).filter(JobRun.trigger == "scheduled").count() == 1
+
+
+def test_unsupported_market_rejected_in_config(settings):
+    import pytest
+
+    with session_scope(settings.active_db_path) as db:
+        cfg = load_config(db)
+        with pytest.raises(ValueError, match="sem metadados"):
+            save_config(db, cfg.model_copy(update={"countries": ["US", "JP"]}))
+
+
+def test_schedule_reload_applies_saved_cron_and_timezone(settings):
+    from apscheduler.schedulers.background import BackgroundScheduler
+
+    from app.jobs.scheduler import sync_schedule
+
+    with session_scope(settings.active_db_path) as db:
+        cfg = load_config(db)
+    sched = BackgroundScheduler(timezone=ZoneInfo(cfg.timezone))
+    sched.add_job(lambda: None, build_trigger(cfg.schedule_cron, cfg.timezone), id="daily-research")
+    sched.start(paused=True)
+    try:
+        current = {"cron": cfg.schedule_cron, "tz": cfg.timezone}
+        assert sync_schedule(sched, settings, current) is False
+        with session_scope(settings.active_db_path) as db:
+            save_config(db, load_config(db).model_copy(update={"schedule_cron": "30 7 * * *", "timezone": "Europe/Lisbon"}))
+        assert sync_schedule(sched, settings, current) is True
+        trig = sched.get_job("daily-research").trigger
+        assert str(trig.timezone) == "Europe/Lisbon" and current == {"cron": "30 7 * * *", "tz": "Europe/Lisbon"}
+        assert "hour='7'" in str(trig) and "minute='30'" in str(trig)
+    finally:
+        sched.shutdown(wait=False)

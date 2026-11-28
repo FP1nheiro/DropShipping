@@ -7,7 +7,7 @@ scripts). Alvo do usuário: Windows (Ryzen 7 5800X, 32 GB) — não testado em W
 Feito:
 - Especificação versionada na raiz. Contrato CJ conferido na documentação oficial (28/11/2026).
 - Backend completo do P0 (ver `implementation-plan.md`), CLI, scheduler, relatórios, demo isolada.
-- Testes backend: `cd backend && uv run pytest -q` → **133 passed** (unit + integração; sem rede externa); `ruff check` limpo.
+- Testes backend: `cd backend && uv run pytest -q` → **148 passed** (unit + integração; sem rede externa); `ruff check` limpo.
 - `.\scripts\test.ps1 -BackendOnly` e `.\scripts\cli.ps1 providers status` executados com sucesso em pwsh 7 (Linux).
 - Fluxo demo ponta a ponta: `demo seed` → `--demo research run --no-discover` → 3 `review_ready`,
   2 `below_target`, 5 `blocked`, 1 `not_viable`, demais `needs_evidence`.
@@ -34,3 +34,12 @@ Pendências/bloqueios externos:
 - BCB PTAX: host bloqueado no ambiente de build; formato conferido via navegador do operador (resposta real EUR 20–27/11/2026) e coberto por teste de contrato.
 - Scripts `setup/start/stop.ps1` precisam de execução em Windows real.
 - E2E no Windows: requer `uv` (o Playwright sobe o backend com `uv run`) e `npx playwright install chromium` uma vez.
+
+Revisão automática do PR #1 (5 achados, todos confirmados e corrigidos com teste de regressão):
+- Cotação CJ ficava na listing por variante, mas a análise usava a listing base → oportunidade sem frete. Agora a
+  análise usa a listing que recebeu a cotação, e execuções seguintes reaproveitam variantes conhecidas (sem
+  gastar pontos de `/product/query` de novo).
+- Frete CJ passa a usar `totalPostageFee` (postagem + impostos/desembaraço/tarifas) em vez de só `logisticPrice`.
+- Settings rejeita países sem metadados de mercado (ex.: JP) em vez de falhar no meio da execução.
+- Colunas inteiras do CSV rejeitam frações (`1.5`) em vez de importar como `15`; separador de milhar segue aceito.
+- Scheduler recarrega `schedule_cron`/`timezone` salvos em Settings a cada 5 min, sem reiniciar o processo.

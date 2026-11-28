@@ -60,6 +60,9 @@ MARKET_ASSUMPTIONS = [
 ]
 
 
+SUPPORTED_MARKETS = frozenset(m[0] for m in MARKETS)
+
+
 def seed_markets(db: Session) -> int:
     created = 0
     for code, name, langs, cur, pcs, region, checklist in MARKETS:
