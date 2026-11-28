@@ -130,3 +130,8 @@ def test_gate_low_confidence():
 def test_gate_below_target():
     assert evaluate_gates(gate(margin_pre_ads=D("0.10")))[0] == "below_target"
     assert evaluate_gates(gate(delivery_days_max=14))[0] == "below_target"
+
+
+def test_gate_unknown_capacity_is_missing_evidence_not_pass():
+    status, reasons = evaluate_gates(gate(capacity_orders=None))
+    assert status == "needs_evidence" and any("capacidade de caixa" in r for r in reasons)

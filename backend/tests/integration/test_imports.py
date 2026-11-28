@@ -159,3 +159,12 @@ def test_fractional_stock_is_row_error_not_inflated(db):
     bad = PRODUCTS.replace(",100,50,CN,", ",100,1.5,CN,")
     parsed = imports.parse_csv("products", bad.encode(), max_bytes=10**6)
     assert any(e.field == "stock_qty" for e in parsed.errors)
+
+
+def test_trends_without_market_is_row_error_not_server_error():
+    # CSV padrão sem a coluna market é recusado no cabeçalho; multiTimeline sem contexto vira erro de linha
+    with pytest.raises(ValidationFailed):
+        imports.parse_csv("trends", b"product_name,term,date,value\nX,t,2026-11-01,50\n", max_bytes=10**6)
+    native = "Category: All categories\n\nWeek,drawer organizer: (United States)\n2026-11-01,50\n"
+    parsed = imports.parse_csv("trends", native.encode(), max_bytes=10**6, context={"product_name": "X"})
+    assert parsed.errors and all(e.field == "market" for e in parsed.errors)

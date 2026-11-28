@@ -151,6 +151,8 @@ class CjProvider:
         self._breaker = CircuitBreaker()
         self._token: _Token | None = None
         self._lock = threading.Lock()
+        # serializa checagem de orçamento + envio: duas chamadas concorrentes não podem ler o mesmo saldo
+        self._dispatch_lock = threading.RLock()
         self._last_points: dict[str, Any] | None = None
         self._last_error: str | None = None
         self._live_ok = False
@@ -191,6 +193,11 @@ class CjProvider:
 
     def _call(self, path: str, *, params: dict | None = None, body: dict | None = None,
               auth: bool = True) -> Any:
+        with self._dispatch_lock:
+            return self._call_locked(path, params=params, body=body, auth=auth)
+
+    def _call_locked(self, path: str, *, params: dict | None = None, body: dict | None = None,
+                     auth: bool = True) -> Any:
         if path not in ALLOWED_PATHS:
             raise ValueError(f"path fora da allowlist de leitura: {path}")
         method, op = ALLOWED_PATHS[path]

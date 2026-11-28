@@ -200,6 +200,8 @@ def evaluate_gates(g: GateInput) -> tuple[str, list[str]]:
         state = g.essentials.get(name, "missing")
         if state in ("missing", "expired"):
             reasons.append(f"evidência essencial {name}: {state}")
+    if g.capacity_orders is None:
+        reasons.append("capacidade de caixa desconhecida (sem câmbio USD/BRL ou custo antecipado)")
     if reasons:
         return "needs_evidence", reasons
     if g.confidence < g.min_confidence:

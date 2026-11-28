@@ -138,3 +138,37 @@ def test_price_range(v, exp):
 
 def test_aging():
     assert parse_aging("2-5") == (2, 5) and parse_aging("7") == (7, 7) and parse_aging(None) == (None, None)
+
+
+def test_concurrent_calls_cannot_overspend_local_budget(cj_mock):
+    """Pesquisa + cotação manual simultâneas: só cabe 1 chamada de 10 pontos no orçamento."""
+    import threading
+    import time
+
+    spent = {"n": 0}
+
+    def usage(op, status, code, points, ms, ok):
+        spent["n"] += points
+
+    def slow(request):
+        time.sleep(0.05)  # alarga a janela entre checagem de saldo e registro do uso
+        return cj_mock(request)
+
+    p = CjProvider(api_key="TEST-KEY", enabled=True, transport=httpx.MockTransport(slow), daily_points_budget=10,
+                   points_spent_today=lambda: spent["n"], on_usage=usage, sleep=lambda s: None)
+    p._min_interval = 0
+    results: list[str] = []
+
+    def worker():
+        try:
+            p.get_product("FIXTURE-PID-1")
+            results.append("ok")
+        except QuotaExhausted:
+            results.append("quota")
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == ["ok", "quota"] and spent["n"] == 10

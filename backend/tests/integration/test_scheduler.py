@@ -83,3 +83,14 @@ def test_schedule_reload_applies_saved_cron_and_timezone(settings):
         assert "hour='7'" in str(trig) and "minute='30'" in str(trig)
     finally:
         sched.shutdown(wait=False)
+
+
+def test_invalid_cron_or_timezone_rejected_before_saving(settings):
+    import pytest
+
+    with session_scope(settings.active_db_path) as db:
+        cfg = load_config(db)
+        for bad in ({"schedule_cron": "99 99 * * *"}, {"timezone": "Mars/Olympus"}):
+            with pytest.raises(ValueError):
+                save_config(db, cfg.model_copy(update=bad))
+        assert load_config(db).schedule_cron == cfg.schedule_cron

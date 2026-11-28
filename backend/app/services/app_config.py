@@ -101,9 +101,18 @@ class AppConfig(BaseModel):
         parts = self.schedule_cron.split()
         if len(parts) != 5:
             raise ValueError("schedule_cron deve ter 5 campos (min hora dia mês dia_semana)")
-        from zoneinfo import ZoneInfo
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-        ZoneInfo(self.timezone)
+        from apscheduler.triggers.cron import CronTrigger
+
+        try:
+            tz = ZoneInfo(self.timezone)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"timezone inválido: {self.timezone}") from exc
+        try:
+            CronTrigger.from_crontab(self.schedule_cron, timezone=tz)
+        except ValueError as exc:
+            raise ValueError(f"schedule_cron inválido: {exc}") from exc
         return self
 
     @property

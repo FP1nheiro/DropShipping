@@ -7,7 +7,7 @@ scripts). Alvo do usuário: Windows (Ryzen 7 5800X, 32 GB) — não testado em W
 Feito:
 - Especificação versionada na raiz. Contrato CJ conferido na documentação oficial (28/11/2026).
 - Backend completo do P0 (ver `implementation-plan.md`), CLI, scheduler, relatórios, demo isolada.
-- Testes backend: `cd backend && uv run pytest -q` → **149 passed** (unit + integração; sem rede externa); `ruff check` limpo.
+- Testes backend: `cd backend && uv run pytest -q` → **153 passed** (unit + integração; sem rede externa); `ruff check` limpo.
 - `.\scripts\test.ps1 -BackendOnly` e `.\scripts\cli.ps1 providers status` executados com sucesso em pwsh 7 (Linux).
 - Fluxo demo ponta a ponta: `demo seed` → `--demo research run --no-discover` → 3 `review_ready`,
   2 `below_target`, 5 `blocked`, 1 `not_viable`, demais `needs_evidence`.
@@ -45,3 +45,7 @@ Revisão automática do PR #1 (5 achados, todos confirmados e corrigidos com tes
 - Scheduler recarrega `schedule_cron`/`timezone` salvos em Settings a cada 5 min, sem reiniciar o processo.
 - Segunda rodada: cotações de frete com quantidade > 1 não entram mais na análise por pedido; a cotação manual
   (`/shipping/quote`) também passa a gravar `totalPostageFee`.
+- Terceira rodada: capacidade de caixa desconhecida (sem câmbio USD/BRL) agora é `needs_evidence`, nunca
+  `review_ready`; `schedule_cron`/`timezone` inválidos são recusados ao salvar; checagem de orçamento CJ +
+  envio serializados por processo (limitação: API e scheduler são processos distintos — sobreposição entre
+  eles pode exceder o orçamento local em no máximo uma chamada).
