@@ -174,8 +174,11 @@ def test_cj_quote_lands_on_analyzed_listing_and_includes_fees(settings, db, cj_m
         opps = {(o.listing_id, o.market) for o in s.scalars(select(Opportunity).where(Opportunity.run_id == rid))}
         assert quoted <= opps, "cotação paga precisa chegar à oportunidade analisada"
     queries_before = sum(1 for _, p in cj_mock.calls if p == "/product/query")
-    run_once(settings, reg, discover=False, max_quoted=2)
+    rid2, _ = run_once(settings, reg, discover=False, max_quoted=20)
     assert sum(1 for _, p in cj_mock.calls if p == "/product/query") == queries_before
+    with session_scope(settings.active_db_path) as s:
+        keys = [(o.listing_id, o.market) for o in s.scalars(select(Opportunity).where(Opportunity.run_id == rid2))]
+        assert keys and len(keys) == len(set(keys)), "listing base + variante não podem duplicar oportunidade"
 
 
 def test_multi_unit_quote_is_not_used_as_per_order_shipping(settings, db):
@@ -227,3 +230,38 @@ def test_suggested_price_ignores_stale_offers_and_grosses_up_tax_exclusive(setti
         assert opps["US"].suggested_price == Decimal("28.99")  # 999 vencido fora da mediana
         assert any("vencidas" in m for m in opps["US"].missing)
         assert opps["GB"].suggested_price == Decimal("12.00") and opps["GB"].price_currency == "GBP"
+
+
+def test_stale_fx_and_stale_demand_never_review_ready(settings, db):
+    """Câmbio além de ttl.fx_hours vira câmbio ausente; demanda além de ttl.keywords_hours vira 'expired'."""
+    from datetime import timedelta
+
+    from app.db.base import utcnow
+    from app.models import FxRate, MarketSignal
+
+    seed_real_like(db)
+    cfg = load_config(db)
+    save_config(db, cfg.model_copy(update={"fixed_costs_month_brl": Decimal(100), "category_risk": {"casa": "low"}}))
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        base = s.scalar(select(Opportunity).where(Opportunity.run_id == rid, Opportunity.market == "US",
+                                                  Opportunity.status == "review_ready"))
+        assert base is not None
+        old = utcnow() - timedelta(hours=cfg.ttl.fx_hours + 1)
+        for r in s.scalars(select(FxRate)):
+            r.collected_at = old
+    rid2, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        o = s.scalar(select(Opportunity).where(Opportunity.run_id == rid2, Opportunity.listing_id == base.listing_id,
+                                               Opportunity.market == "US"))
+        assert o.status == "needs_evidence" and any("capacidade" in r for r in o.status_reasons)
+        for r in s.scalars(select(FxRate)):
+            r.collected_at = utcnow()
+        for k in s.scalars(select(MarketSignal)):
+            s.get(Evidence, k.evidence_id).collected_at = utcnow() - timedelta(hours=cfg.ttl.keywords_hours + 1)
+    rid3, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        o = s.scalar(select(Opportunity).where(Opportunity.run_id == rid3, Opportunity.listing_id == base.listing_id,
+                                               Opportunity.market == "US"))
+        assert o.status == "needs_evidence" and any("demand: expired" in r for r in o.status_reasons)

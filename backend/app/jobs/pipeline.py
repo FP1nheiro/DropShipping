@@ -210,7 +210,11 @@ def _pipeline(ctx: RunContext, settings: Settings, registry: Registry) -> None:
                                .order_by(SupplierListing.updated_at.desc()).limit(params.max_products * 5)))
     seen_products: set[int] = set()
     candidates: list[SupplierListing] = []
+    # listing CJ "base" (sem vid) é substituída pelas variantes detalhadas quando estas já existem
+    detailed_cj = {lst.external_id for lst in listings if lst.provider == "cj" and lst.external_variant_id}
     for lst in listings:
+        if lst.provider == "cj" and not lst.external_variant_id and lst.external_id in detailed_cj:
+            continue
         p = lst.variant.product
         if p.id not in seen_products and len(seen_products) >= params.max_products:
             continue
@@ -263,10 +267,14 @@ def _pipeline(ctx: RunContext, settings: Settings, registry: Registry) -> None:
     # 6. Análise
     ctx.stage("analyze")
     actx = build_context(db, cfg, product_ids, demo=settings.demo_mode)
+    analyzed: set[tuple[int, str]] = set()
     for lst in candidates:
         ctx.check_cancel()
         for mcode in market_plan[lst.id]:
             target = analysis_target.get((lst.id, mcode), lst)
+            if (target.id, mcode) in analyzed:  # nunca duas oportunidades para a mesma listing+mercado
+                continue
+            analyzed.add((target.id, mcode))
             res = analyze(db, actx, target, mcode, demo=settings.demo_mode)
             sr = res["score"]
             db.add(Opportunity(

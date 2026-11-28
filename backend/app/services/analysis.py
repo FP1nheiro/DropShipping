@@ -84,11 +84,14 @@ def restricted_hits(product: Product, cfg: AppConfig) -> list[str]:
     return hits
 
 
-def load_fx(db: Session) -> tuple[FxTable, dict[tuple[str, str], FxRate]]:
+def load_fx(db: Session, max_age_hours: int | None = None) -> tuple[FxTable, dict[tuple[str, str], FxRate]]:
+    """Última taxa por par. Com `max_age_hours`, taxas coletadas há mais tempo ficam fora (viram câmbio ausente)."""
     table = FxTable()
     latest: dict[tuple[str, str], FxRate] = {}
     for r in db.scalars(select(FxRate).order_by(FxRate.rate_date.asc(), FxRate.collected_at.asc())):
         latest[(r.base, r.quote)] = r
+    if max_age_hours is not None:
+        latest = {k: r for k, r in latest.items() if _age_h(r.collected_at) <= max_age_hours}
     for (b, q), r in latest.items():
         table.add(FxQuote(b, q, r.rate, r.rate_date, r.source))
     return table, latest
@@ -124,7 +127,7 @@ class Context:
 
 
 def build_context(db: Session, cfg: AppConfig, product_ids: list[int], demo: bool = False) -> Context:
-    fx, rows = load_fx(db)
+    fx, rows = load_fx(db, max_age_hours=cfg.ttl.fx_hours)
     assumptions = {(a.market, a.key): a for a in db.scalars(select(CostAssumption))}
     markets = {m.code: m for m in db.scalars(select(Market))}
     ctx = Context(cfg, fx, rows, assumptions, markets, demo=demo)
@@ -416,7 +419,11 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
             evidence_ids=[top.evidence_id],
             explanation=f"{top.value} buscas/mês estimadas para '{top.term}' ({method}). Buscas ≠ vendas.",
             inputs={"term": top.term, "value": str(top.value), "period": f"{top.period_start}..{top.period_end}"})
-        essentials["demand"] = "ok"
+        if _age_h(ev.collected_at if ev else None) > ttl.keywords_hours:
+            essentials["demand"] = "expired"
+            missing.append(f"demanda (Keyword Planner) em {market_code} vencida (> {ttl.keywords_hours}h): reimportar")
+        else:
+            essentials["demand"] = "ok"
     else:
         dims["demand"] = DimensionScore("demand", None, explanation="sem sinal de demanda importado para o mercado")
         essentials["demand"] = "missing"
