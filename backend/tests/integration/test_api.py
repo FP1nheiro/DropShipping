@@ -352,3 +352,22 @@ def test_scenario_ignores_fx_older_than_ttl(client, settings):
     assert r.status_code == 200 and "fx:USD->BRL" in r.json()["scenario"]["missing"]
     ok = client.post("/api/v1/scenarios/calculate", json={**body, "fx_overrides": {"USD": "5.50"}}, headers=ORIGIN)
     assert ok.status_code == 200 and "fx:USD->BRL" not in ok.json()["scenario"]["missing"]
+
+
+def test_scenario_unsupported_currency_is_422_not_500(client):
+    base = {"price_final": {"amount": "30", "currency": "USD"}, "product_cost": {"amount": "4", "currency": "USD"},
+            "shipping_cost": {"amount": "4", "currency": "USD"}, "collected_tax_rate": "0", "gateway_pct": "0",
+            "gateway_fixed": {"amount": "0", "currency": "USD"}, "fx_overrides": {"USD": "5.50"}}
+    url = "/api/v1/scenarios/calculate"
+    assert client.post(url, json={**base, "shipping_cost": {"amount": "4", "currency": "XYZ"}}, headers=ORIGIN).status_code == 422
+    assert client.post(url, json={**base, "fx_overrides": {"XYZ": "1"}}, headers=ORIGIN).status_code == 422
+
+
+def test_scenario_negative_cash_inputs_are_rejected(client):
+    base = {"price_final": {"amount": "30", "currency": "USD"}, "product_cost": {"amount": "4", "currency": "USD"},
+            "shipping_cost": {"amount": "4", "currency": "USD"}, "collected_tax_rate": "0", "gateway_pct": "0",
+            "gateway_fixed": {"amount": "0", "currency": "USD"}, "fx_overrides": {"USD": "5.50"},
+            "cash": {"capital_brl": "300", "orders_per_day": 1, "days": 10, "upfront_per_order_brl": "50",
+                     "ad_spend_per_order_brl": "-20", "net_receipt_per_order_brl": "90", "payout_hold_days": 7}}
+    r = client.post("/api/v1/scenarios/calculate", json=base, headers=ORIGIN)
+    assert r.status_code == 422, r.text

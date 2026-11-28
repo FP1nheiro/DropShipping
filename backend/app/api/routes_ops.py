@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -303,6 +303,14 @@ class MoneyIn(BaseModel):
     amount: Decimal = Field(..., ge=0)  # custo negativo viraria crédito; preço <= 0 é recusado no cálculo
     currency: str = Field(..., min_length=3, max_length=3)
 
+    @field_validator("currency")
+    @classmethod
+    def _iso_currency(cls, v: str) -> str:
+        try:
+            return check_currency(v.upper())
+        except MoneyError as exc:  # vira 422, não 500
+            raise ValueError(str(exc)) from exc
+
     def m(self) -> Money:
         return Money(self.amount, self.currency.upper())
 
@@ -335,11 +343,15 @@ def scenarios_calculate(body: ScenarioIn, db: Session = Depends(get_db)):
     # mesmo TTL da análise: taxa vencida vira câmbio ausente (o operador pode informar fx_overrides)
     fx, rows = load_fx(db, max_age_hours=load_config(db).ttl.fx_hours)
     fx_info = {f"{b}/{q}": {"rate": r.rate, "date": r.rate_date, "source": r.source} for (b, q), r in rows.items()}
-    for cur, rate in (body.fx_overrides or {}).items():
+    for raw_cur, rate in (body.fx_overrides or {}).items():
+        try:
+            cur = check_currency(raw_cur)
+        except MoneyError as exc:
+            raise ValidationFailed(f"fx_overrides: {exc}") from exc
         if rate <= 0:
             raise ValidationFailed("taxa de câmbio deve ser positiva")
-        fx.add(FxQuote(cur.upper(), "BRL", rate, None, "hipótese do operador", "assumed"))
-        fx_info[f"{cur.upper()}/BRL"] = {"rate": rate, "date": None, "source": "hipótese do operador"}
+        fx.add(FxQuote(cur, "BRL", rate, None, "hipótese do operador", "assumed"))
+        fx_info[f"{cur}/BRL"] = {"rate": rate, "date": None, "source": "hipótese do operador"}
     cac = body.cac.m() if body.cac else None
     if cac is None and body.cpc and body.conversion_rate:
         cac = Money(body.cpc.amount / body.conversion_rate, body.cpc.currency.upper())

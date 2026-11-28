@@ -6,7 +6,7 @@ import re
 import statistics
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -65,10 +65,25 @@ def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+# tolerância de relógio; além disso, um horário de fonte no futuro é inválido, não "fresco"
+FUTURE_SKEW = timedelta(minutes=5)
+UNKNOWN_AGE_H = Decimal(10**6)
+
+
 def _age_h(ts: datetime | None) -> Decimal:
     if ts is None:
-        return Decimal(10**6)
-    return Decimal(max(0, int((_now() - ts).total_seconds()))) / Decimal(3600)
+        return UNKNOWN_AGE_H
+    now = _now()
+    if ts > now + FUTURE_SKEW:
+        return UNKNOWN_AGE_H
+    return Decimal(max(0, int((now - ts).total_seconds()))) / Decimal(3600)
+
+
+def _day_end_age_h(d: date) -> Decimal:
+    """Idade pelo fim do dia da fonte; um dia futuro é inválido (idade desconhecida)."""
+    if d > _now().date():
+        return UNKNOWN_AGE_H
+    return _age_h(min(datetime.combine(d, datetime.max.time()), _now()))
 
 
 def restricted_hits(product: Product, cfg: AppConfig) -> list[str]:
@@ -87,8 +102,9 @@ def restricted_hits(product: Product, cfg: AppConfig) -> list[str]:
 def fx_age_h(r: FxRate) -> Decimal:
     """Idade da taxa: a maior entre coleta e data da cotação na fonte (fins de semana não contam, PTAX não publica)."""
     by_collect = _age_h(r.collected_at)
-    end_of_rate_day = datetime.combine(r.rate_date, datetime.max.time())
-    by_source = _age_h(end_of_rate_day)
+    by_source = _day_end_age_h(r.rate_date)
+    if by_source == UNKNOWN_AGE_H:
+        return UNKNOWN_AGE_H
     weekend_days = sum(1 for i in range(1, (_now().date() - r.rate_date).days + 1)
                        if (r.rate_date + timedelta(days=i)).weekday() >= 5)
     return max(by_collect, max(Decimal(0), by_source - Decimal(24 * weekend_days)))
@@ -111,7 +127,7 @@ def _trend_age_h(points: list[TrendPoint], ev: Evidence | None) -> Decimal:
     """Idade da série Trends pela data do último ponto (fonte), nunca só pelo upload."""
     ages = [_age_h(ev.collected_at)] if ev else []
     if points:
-        ages.append(_age_h(datetime.combine(max(p.point_date for p in points), datetime.max.time())))
+        ages.append(_day_end_age_h(max(p.point_date for p in points)))
     return max(ages) if ages else _age_h(None)
 
 
@@ -243,7 +259,8 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
                                                          ShippingQuote.dest_country == market_code,
                                                          ShippingQuote.quantity == 1)
                              .order_by(ShippingQuote.collected_at.desc()).limit(20)))
-    valid = [q for q in quotes if q.valid_until is None or q.valid_until >= _now()]
+    valid = [q for q in quotes if (q.valid_until is None or q.valid_until >= _now())
+             and q.collected_at <= _now() + FUTURE_SKEW]
     pool = valid or quotes
     quote: ShippingQuote | None = None
     if pool:
@@ -452,8 +469,8 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
             explanation=f"{top.value} buscas/mês estimadas para '{top.term}' ({method}). Buscas ≠ vendas.",
             inputs={"term": top.term, "value": str(top.value), "period": f"{top.period_start}..{top.period_end}"})
         # relatório antigo importado hoje continua antigo: idade pelo fim do período do relatório
-        kp_seen = datetime.combine(top.period_end, datetime.max.time()) if top.period_end else (ev.collected_at if ev else None)
-        if _age_h(kp_seen) > ttl.keywords_hours:
+        kp_age = _day_end_age_h(top.period_end) if top.period_end else _age_h(ev.collected_at if ev else None)
+        if kp_age > ttl.keywords_hours:
             essentials["demand"] = "expired"
             missing.append(f"demanda (Keyword Planner) em {market_code} vencida (> {ttl.keywords_hours}h): reimportar")
         else:

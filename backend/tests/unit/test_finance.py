@@ -178,3 +178,17 @@ def test_cac_without_fx_is_missing_not_crash(fx):
     assert r.values["contribuicao_pre_ads"] == Decimal(16)
     assert r.values["contribuicao_pos_ads"] is None and r.values["pedidos_meta"] is None
     assert any(m.startswith("fx:JPY") and "cac" in m for m in r.missing)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("capital_brl", Decimal(-1)), ("upfront_per_order_brl", Decimal(-1)), ("ad_spend_per_order_brl", Decimal(-5)),
+    ("net_receipt_per_order_brl", Decimal(-1)), ("fixed_costs_daily_brl", Decimal(-1)),
+    ("refund_reserve_pct", Decimal("-0.1")), ("refund_reserve_pct", Decimal(1)),
+])
+def test_cash_projection_rejects_inflating_inputs(field, value):
+    """Gasto negativo ou reserva fora de 0–1 inflaria o saldo e esconderia o alerta de saldo negativo."""
+    base = {"capital_brl": Decimal(300), "orders_per_day": 1, "days": 10, "upfront_per_order_brl": Decimal(50),
+            "ad_spend_per_order_brl": Decimal(20), "net_receipt_per_order_brl": Decimal(90), "payout_hold_days": 7}
+    project_cash(CashFlowInput(**base))
+    with pytest.raises(ValueError):
+        project_cash(CashFlowInput(**{**base, field: value}))

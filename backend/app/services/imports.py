@@ -180,6 +180,9 @@ def _parse_dt(s: str) -> datetime:
     return dt
 
 
+# colunas de data que registram uma observação já feita (horário de fonte no futuro não é evidência válida)
+PAST_DATE_COLS = frozenset({"date", "rate_date", "verified_at", "first_seen", "last_seen"})
+
 _INT_PLAIN = re.compile(r"-?\d+")
 _INT_GROUPED_DOT = re.compile(r"-?\d{1,3}(?:\.\d{3})+")
 _INT_GROUPED_COMMA = re.compile(r"-?\d{1,3}(?:,\d{3})+")
@@ -196,9 +199,16 @@ def _parse_value(col: Col, raw: str) -> Any:
             raise ValueError("inteiro inválido (frações não são aceitas)")
         return int(v.replace(".", "").replace(",", ""))
     if col.kind == "date":
-        return date.fromisoformat(v[:10])
+        d = date.fromisoformat(v[:10])
+        # +1 dia: fuso de quem coletou pode estar à frente do UTC
+        if col.name in PAST_DATE_COLS and d > datetime.now(UTC).date() + timedelta(days=1):
+            raise ValueError("data no futuro (a evidência precisa já ter sido observada)")
+        return d
     if col.kind == "datetime":
-        return _parse_dt(v)
+        dt = _parse_dt(v)
+        if dt > datetime.now(UTC).replace(tzinfo=None) + timedelta(minutes=5):  # mesma tolerância da análise
+            raise ValueError("data/hora no futuro (a evidência precisa já ter sido observada)")
+        return dt
     if col.kind == "currency":
         c = v.upper()
         if c not in ISO_4217:

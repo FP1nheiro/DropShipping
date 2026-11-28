@@ -135,3 +135,14 @@ def test_gate_below_target():
 def test_gate_unknown_capacity_is_missing_evidence_not_pass():
     status, reasons = evaluate_gates(gate(capacity_orders=None))
     assert status == "needs_evidence" and any("capacidade de caixa" in r for r in reasons)
+
+
+def test_future_source_time_has_unknown_age_not_zero():
+    from datetime import timedelta
+
+    from app.services.analysis import UNKNOWN_AGE_H, _age_h, _day_end_age_h, _now
+
+    assert _age_h(_now() + timedelta(days=3)) == UNKNOWN_AGE_H
+    assert _age_h(_now() + timedelta(minutes=1)) == 0  # tolerância de relógio
+    assert _day_end_age_h(_now().date() + timedelta(days=1)) == UNKNOWN_AGE_H
+    assert _day_end_age_h(_now().date()) == 0

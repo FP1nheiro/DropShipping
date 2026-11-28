@@ -465,7 +465,9 @@ def _has_fresh_quote(db: Session, listing_id: int, market_code: str) -> bool:
     return db.scalar(select(ShippingQuote.id).where(ShippingQuote.listing_id == listing_id,
                                                     ShippingQuote.dest_country == market_code,
                                                     ShippingQuote.quantity == 1,
-                                                    ShippingQuote.valid_until >= utcnow()).limit(1)) is not None
+                                                    ShippingQuote.valid_until >= utcnow(),
+                                                    ShippingQuote.collected_at <= utcnow() + timedelta(minutes=5))
+                     .limit(1)) is not None
 
 
 def _ensure_quote(ctx: RunContext, cfg: AppConfig, registry: Registry, lst: SupplierListing, market: Market,

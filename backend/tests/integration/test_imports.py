@@ -230,3 +230,17 @@ def test_competitor_requires_explicit_includes_tax():
             ",X,US,https://example.com/a,s,10,USD,0,1,,2026-11-27\n")
     parsed = imports.parse_csv("competitors", text.encode(), max_bytes=10**6)
     assert [(e.field, e.message) for e in parsed.errors] == [("includes_tax", "obrigatório")]
+
+
+def test_future_source_timestamps_rejected():
+    """Horário de fonte no futuro passaria no TTL como se fosse fresco."""
+    from datetime import date, timedelta
+
+    future = (date.today() + timedelta(days=30)).isoformat()
+    text = ("base,quote,rate,rate_date,source,source_url\n" f"USD,BRL,5.50,{future},teste,\n")
+    parsed = imports.parse_csv("fx", text.encode(), max_bytes=10**6)
+    assert [e.field for e in parsed.errors] == ["rate_date"]
+    comp = ("product_id,product_name,market,url,seller,price,currency,shipping_price,bundle_qty,includes_tax,observed_at\n"
+            f",X,US,https://example.com/a,s,10,USD,0,1,true,{future}\n")
+    parsed = imports.parse_csv("competitors", comp.encode(), max_bytes=10**6)
+    assert [e.field for e in parsed.errors] == ["observed_at"]

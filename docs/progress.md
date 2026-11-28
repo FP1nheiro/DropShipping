@@ -7,7 +7,7 @@ scripts). Alvo do usuário: Windows (Ryzen 7 5800X, 32 GB) — não testado em W
 Feito:
 - Especificação versionada na raiz. Contrato CJ conferido na documentação oficial (28/11/2026).
 - Backend completo do P0 (ver `implementation-plan.md`), CLI, scheduler, relatórios, demo isolada.
-- Testes backend: `cd backend && uv run pytest -q` → **182 passed** (unit + integração; sem rede externa); `ruff check` limpo.
+- Testes backend: `cd backend && uv run pytest -q` → **193 passed** (unit + integração; sem rede externa); `ruff check` limpo.
 - `.\scripts\test.ps1 -BackendOnly` e `.\scripts\cli.ps1 providers status` executados com sucesso em pwsh 7 (Linux).
 - Fluxo demo ponta a ponta: `demo seed` → `--demo research run --no-discover` → 3 `review_ready`,
   2 `below_target`, 5 `blocked`, 1 `not_viable`, demais `needs_evidence`.
@@ -84,3 +84,6 @@ Revisão automática do PR #1 (5 achados, todos confirmados e corrigidos com tes
   antiga importada hoje não bloqueia mais o BCB.
 - Décima quinta rodada: `/scenarios/calculate` e `/markets` aplicam `ttl.fx_hours` ao câmbio (taxa vencida vira
   câmbio ausente; o simulador aceita `fx_overrides` explícitos).
+- Décima sexta rodada: moedas do simulador (inclusive `fx_overrides`) validadas por ISO 4217 → 422; projeção de
+  caixa recusa valores monetários negativos e `refund_reserve_pct` fora de 0–1; horário de fonte no futuro é
+  recusado na importação e tratado como idade desconhecida (vencido) na análise, nunca como "fresco".

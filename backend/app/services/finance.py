@@ -278,6 +278,12 @@ def project_cash(inp: CashFlowInput) -> dict:
         raise ValueError("days deve estar entre 1 e 365")
     if inp.orders_per_day < 0 or inp.payout_hold_days < 0:
         raise ValueError("valores negativos inválidos")
+    for name in ("capital_brl", "upfront_per_order_brl", "ad_spend_per_order_brl", "net_receipt_per_order_brl",
+                 "fixed_costs_daily_brl"):
+        if D(getattr(inp, name)) < 0:
+            raise ValueError(f"{name} não pode ser negativo")
+    if not (ZERO <= D(inp.refund_reserve_pct) < ONE):
+        raise ValueError("refund_reserve_pct deve ser fração entre 0 e 1")
     balance = D(inp.capital_brl)
     peak_need = ZERO
     min_balance = balance
