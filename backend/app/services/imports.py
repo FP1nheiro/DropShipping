@@ -353,7 +353,10 @@ def _kind_rules(kind: str, rows: list[dict[str, Any]], errors: list[RowError]) -
             elif r.get("market") not in (None, "*") and key in GLOBAL_KEYS:
                 errors.append(RowError(n, "market", f"{key} é global (use *)"))
             unit = COST_KEYS.get(key, ("", None))[0]
-            if unit == "pct" and r.get("value") is not None and not (Decimal(0) <= r["value"] < Decimal(1)):
+            if r.get("value") is not None and r["value"] < 0:
+                # mesma regra da API: custo negativo viraria crédito e inflaria margem/contribuição
+                errors.append(RowError(n, "value", "valor negativo"))
+            elif unit == "pct" and r.get("value") is not None and not (Decimal(0) <= r["value"] < Decimal(1)):
                 errors.append(RowError(n, "value", "percentual como fração entre 0 e 1"))
             if unit == "money" and not r.get("currency"):
                 errors.append(RowError(n, "currency", "valor monetário exige moeda"))

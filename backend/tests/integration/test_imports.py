@@ -185,3 +185,12 @@ def test_old_trends_series_is_aged_by_source_date_not_upload(db):
     assert ev.observed_at is not None and ev.observed_at.date() <= old
     assert ev.expires_at < ev.collected_at  # já vencida na origem
     assert _trend_age_h(pts, ev) > 24 * 190
+
+
+def test_negative_money_assumption_rejected_in_csv(db):
+    """Tarifa fixa negativa viraria crédito na análise: erro de linha, nada gravado."""
+    bad = "market,key,value,currency,source_url,verified_at,evidence_type,notes\n*,gateway_fee_fixed,-0.30,USD,,,assumed,\n"
+    parsed = imports.parse_csv("costs", bad.encode(), max_bytes=10**6)
+    assert [(e.field, e.message) for e in parsed.errors] == [("value", "valor negativo")]
+    with pytest.raises(ValidationFailed):
+        imports.commit_import(db, parsed, filename="t.csv", allow_partial=False, demo=False, token=parsed.sha256)

@@ -7,7 +7,7 @@ scripts). Alvo do usuário: Windows (Ryzen 7 5800X, 32 GB) — não testado em W
 Feito:
 - Especificação versionada na raiz. Contrato CJ conferido na documentação oficial (28/11/2026).
 - Backend completo do P0 (ver `implementation-plan.md`), CLI, scheduler, relatórios, demo isolada.
-- Testes backend: `cd backend && uv run pytest -q` → **168 passed** (unit + integração; sem rede externa); `ruff check` limpo.
+- Testes backend: `cd backend && uv run pytest -q` → **169 passed** (unit + integração; sem rede externa); `ruff check` limpo.
 - `.\scripts\test.ps1 -BackendOnly` e `.\scripts\cli.ps1 providers status` executados com sucesso em pwsh 7 (Linux).
 - Fluxo demo ponta a ponta: `demo seed` → `--demo research run --no-discover` → 3 `review_ready`,
   2 `below_target`, 5 `blocked`, 1 `not_viable`, demais `needs_evidence`.
@@ -70,3 +70,5 @@ Revisão automática do PR #1 (5 achados, todos confirmados e corrigidos com tes
   sem 500). Frescor do Trends medido pela data do último ponto da série, não pelo upload.
 - Décima rodada: hipótese monetária salva pela API valida a moeda contra o conjunto suportado (moeda inválida
   derrubava a pesquisa inteira ao montar `Money`); hipóteses percentuais não gravam moeda.
+- Décima primeira rodada: importação CSV de custos recusa valor negativo (mesma regra da API); tarifa negativa
+  viraria crédito e inflaria a margem.
