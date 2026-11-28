@@ -2,7 +2,7 @@
 
 - **CJ não validada ao vivo**: implementada conforme a documentação oficial e testada com fixtures; sem
   credencial real, nenhuma resposta autêntica foi observada. O estado passa a "validada" após a 1ª resposta real.
-- **BCB PTAX** não pôde ser acessado do ambiente de desenvolvimento (bloqueio de rede); validar na 1ª execução.
+- **BCB PTAX**: formato da resposta conferido com uma resposta real (28/11/2026), mas o adaptador só faz a chamada de verdade quando rodar no seu PC.
 - **Windows**: scripts PowerShell testados com PowerShell 7 em Linux (sintaxe e execução de `cli.ps1`/`test.ps1`).
   `setup.ps1`/`start.ps1`/`stop.ps1` não foram executados em Windows real (Windows PowerShell 5.1).
 - Demanda por país depende de importação (Keyword Planner/Trends). Sem ela, nenhum produto chega a

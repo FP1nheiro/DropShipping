@@ -9,7 +9,7 @@ Legenda: ✅ feito e testado · 🟡 feito com limitação documentada · ⏳ pe
 | 3 | CJ API v2 consulta + capacidades/estado (5.1, 5.4) | 🟡 não validada ao vivo | `providers/cj.py` | `test_cj_provider.py` (20 casos) |
 | 4 | MCP CJ opcional, allowlist leitura (5.1, 13) | 🟡 documentado, não configurado | `.claude/skills/global-hunter/SKILL.md` | — |
 | 5 | Importação CSV guiada, templates, validação por linha, preview/commit (3, 5.4) | ✅ | `services/imports.py`, `/imports/*` | `test_imports.py`, `test_api.py` |
-| 6 | Câmbio BCB PTAX + CSV (5) | 🟡 não acessível no build | `providers/fx_bcb.py` | via pipeline (desativado nos testes) |
+| 6 | Câmbio BCB PTAX + CSV (5) | ✅ formato conferido com resposta real | `providers/fx_bcb.py` | `test_fx_bcb.py` |
 | 7 | Motor financeiro Decimal, cenários, capital de giro (8) | ✅ | `services/finance.py` | `test_finance.py` (exemplo da seção 8) |
 | 8 | Score, confiança, cobertura, gates (9) | ✅ | `services/scoring.py`, `services/analysis.py` | `test_scoring.py`, `test_pipeline.py` |
 | 9 | Pipeline com quotas, checkpoints, cancelamento, estados (7) | ✅ | `jobs/pipeline.py`, `jobs/locks.py` | `test_pipeline.py` |

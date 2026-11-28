@@ -4,7 +4,7 @@
 |---|---|---|---|
 | CJdropshipping API v2 | Implementada (consulta). **Não validada ao vivo** — sem credencial real | `getAccessToken`, `listV2`, `product/query`, `freightCalculate` | Docs oficiais lidos em 28/11/2026; contrato em `docs/cj-contract-notes.md`; testes com fixtures que seguem o contrato |
 | CJ MCP oficial | Não configurado (exige autorização; possui ferramentas mutáveis) | Allowlist de leitura documentada na Skill | Docs lidos em 28/11/2026 |
-| BCB PTAX | Implementada (pública, gratuita, sem chave) | OData `CotacaoMoedaPeriodo`, boletim Fechamento, `cotacaoVenda` | Host inacessível do ambiente de build; formato conforme dados abertos do BCB; **validar na 1ª execução real** (o estado muda para "validada" após resposta) |
+| BCB PTAX | Implementada (pública, gratuita, sem chave) | OData `CotacaoMoedaPeriodo`, boletim Fechamento, `cotacaoVenda` | Formato conferido em resposta real da API em 28/11/2026 (consultada pelo navegador do operador; host bloqueado no ambiente de build); teste de contrato `test_fx_bcb.py`. O adaptador em si roda ao vivo na 1ª execução no seu PC |
 | Google Trends | CSV (inclui `multiTimeline.csv` nativo) | API alfa exige aprovação → P1 | https://developers.google.com/search/apis/trends |
 | Google Ads Keyword Planner | CSV (template `keywords`) | API exige OAuth + developer token → P1 | https://developers.google.com/google-ads/api/docs/keyword-planning/generate-keyword-ideas |
 | TikTok Creative Center / CCAPI | CSV (template `ads`) | API sob aprovação → P1 | https://developers.tiktok.com/products/commercial-content-api/ |
