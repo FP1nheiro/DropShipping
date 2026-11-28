@@ -170,3 +170,11 @@ def test_fixed_fee_without_fx_is_missing_not_crash(fx):
     assert "dados_obrigatorios_ausentes" in r.flags
     assert any("JPY" in m and "taxa_fixa_gateway" in m for m in r.missing)
     assert r.values["contribuicao_pre_ads"] is None
+
+
+def test_cac_without_fx_is_missing_not_crash(fx):
+    """CAC em moeda sem câmbio: pré-ads preservado, pós-ads ausente com motivo (nunca 500)."""
+    r = calculate_scenario(spec_example(cac=Money(Decimal(500), "JPY")), fx)
+    assert r.values["contribuicao_pre_ads"] == Decimal(16)
+    assert r.values["contribuicao_pos_ads"] is None and r.values["pedidos_meta"] is None
+    assert any(m.startswith("fx:JPY") and "cac" in m for m in r.missing)

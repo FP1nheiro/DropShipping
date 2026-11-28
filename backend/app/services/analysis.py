@@ -107,6 +107,14 @@ def load_fx(db: Session, max_age_hours: int | None = None) -> tuple[FxTable, dic
     return table, latest
 
 
+def _trend_age_h(points: list[TrendPoint], ev: Evidence | None) -> Decimal:
+    """Idade da série Trends pela data do último ponto (fonte), nunca só pelo upload."""
+    ages = [_age_h(ev.collected_at)] if ev else []
+    if points:
+        ages.append(_age_h(datetime.combine(max(p.point_date for p in points), datetime.max.time())))
+    return max(ages) if ages else _age_h(None)
+
+
 def growth_28d(points: list[TrendPoint]) -> tuple[Decimal | None, str]:
     """Média dos últimos 28 dias vs 28 anteriores, dentro da MESMA série/consulta."""
     if not points:
@@ -465,7 +473,7 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
         if g is not None:
             dims["growth"] = DimensionScore(
                 "growth", interpolate(g, GROWTH_POINTS), quality=_quality(ev),
-                freshness=freshness_score(_age_h(ev.collected_at if ev else None), Decimal(ttl.trends_hours)),
+                freshness=freshness_score(_trend_age_h(pts, ev), Decimal(ttl.trends_hours)),
                 comparability=Decimal(100), evidence_ids=[pts[0].evidence_id],
                 explanation=f"interesse relativo '{term}' 28d vs 28d anteriores: {g:+.0%} (Trends, não vendas)",
                 inputs={"growth": str(g), "query_id": qid})

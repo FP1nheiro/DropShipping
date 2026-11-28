@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,6 +24,9 @@ class UsageRecorder:
 
     def __init__(self, db_path: Path | str, provider: str):
         self.db_path = db_path
+        # razão de reservas em arquivo SQLite próprio: compartilhado entre processos e fora da transação longa
+        # do pipeline (que segura o lock de escrita do banco principal). Ignorado pelo Git (data/*.db-*).
+        self.ledger_path = Path(f"{db_path}-cjbudget")
         self.provider = provider
         self.run_id: int | None = None
         self._buffer: list[ProviderUsage] = []
@@ -44,13 +48,55 @@ class UsageRecorder:
         for rec in pending:
             db.add(rec)
 
-    def spent_today(self) -> int:
+    def _recorded_today(self) -> int:
         start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
         with session_scope(self.db_path) as db:
             stored = int(db.scalar(select(func.coalesce(func.sum(ProviderUsage.points), 0)).where(
                 ProviderUsage.provider == self.provider, ProviderUsage.ts >= start)) or 0)
         with self._lock:
             return stored + sum(r.points for r in self._buffer)
+
+    def _ledger(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.ledger_path, timeout=30, isolation_level=None)
+        conn.execute("CREATE TABLE IF NOT EXISTS reservations (provider TEXT NOT NULL, day TEXT NOT NULL, "
+                     "points INTEGER NOT NULL, PRIMARY KEY (provider, day))")
+        return conn
+
+    def _reserved_today(self, conn: sqlite3.Connection, day: str) -> int:
+        row = conn.execute("SELECT points FROM reservations WHERE provider = ? AND day = ?",
+                           (self.provider, day)).fetchone()
+        return int(row[0]) if row else 0
+
+    def spent_today(self) -> int:
+        """Pontos de hoje (UTC): o maior entre o uso gravado e as reservas feitas por qualquer processo."""
+        day = datetime.now(UTC).date().isoformat()
+        conn = self._ledger()
+        try:
+            reserved = self._reserved_today(conn, day)
+        finally:
+            conn.close()
+        return max(self._recorded_today(), reserved)
+
+    def reserve(self, points: int, budget: int) -> bool:
+        """Reserva `points` de forma atômica entre processos (BEGIN IMMEDIATE). False se estouraria o orçamento.
+
+        Conservador: a reserva fica mesmo se a chamada falhar depois (nunca subestima o gasto)."""
+        day = datetime.now(UTC).date().isoformat()
+        recorded = self._recorded_today()
+        conn = self._ledger()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            used = max(self._reserved_today(conn, day), recorded)
+            if used + points > budget:
+                conn.execute("ROLLBACK")
+                return False
+            conn.execute("INSERT INTO reservations (provider, day, points) VALUES (?, ?, ?) "
+                         "ON CONFLICT (provider, day) DO UPDATE SET points = excluded.points",
+                         (self.provider, day, used + points))
+            conn.execute("COMMIT")
+            return True
+        finally:
+            conn.close()
 
 
 class Registry:
@@ -60,7 +106,8 @@ class Registry:
         self.cj = CjProvider(api_key=settings.cj_api_key.get_secret_value(), enabled=settings.cj_enabled,
                              base_url=settings.cj_base_url, timeout=settings.cj_timeout_seconds,
                              daily_points_budget=settings.cj_daily_points_budget,
-                             points_spent_today=self.cj_usage.spent_today, on_usage=self.cj_usage)
+                             points_spent_today=self.cj_usage.spent_today, reserve_points=self.cj_usage.reserve,
+                             on_usage=self.cj_usage)
         self.fx = BcbPtaxProvider(enabled=settings.fx_bcb_enabled)
         self.manual = manual_sources(settings)
 

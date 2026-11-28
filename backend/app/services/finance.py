@@ -203,16 +203,21 @@ def calculate_scenario(inp: ScenarioInput, fx: FxTable, calc_currency: str = "US
     v["roas_equilibrio_variavel"] = price / contrib_pre if contrib_pre > 0 else None
     v["roas_meta"] = price / cac_max if cac_max > 0 else None
 
+    cac: Decimal | None = None
     if inp.cac is None:
         missing.append("cac")
+    else:
+        try:
+            cac = _conv(fx, inp.cac, calc_currency)
+        except FxMissing:
+            # CAC em moeda sem câmbio: métricas pré-ads ficam; pós-ads ausentes (nunca 500 nem zero)
+            missing.append(f"fx:{inp.cac.currency}->{calc_currency} (cac)")
+    if cac is None:
         v["contribuicao_pos_ads"] = None
         v["margem_pos_ads"] = None
         v["contribuicao_pos_ads_brl"] = None
         v["pedidos_meta"] = None
         return ScenarioResult(calc_currency, v, flags, missing)
-
-    cac = _conv(fx, inp.cac, calc_currency)
-    assert cac is not None
     contrib_pos = contrib_pre - cac
     v["contribuicao_pos_ads"] = contrib_pos
     v["margem_pos_ads"] = contrib_pos / price

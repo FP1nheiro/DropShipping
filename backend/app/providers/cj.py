@@ -135,6 +135,7 @@ class CjProvider:
         timeout: float = 20.0,
         daily_points_budget: int = 5000,
         points_spent_today: Callable[[], int] = lambda: 0,
+        reserve_points: Callable[[int, int], bool] | None = None,
         on_usage: UsageHook | None = None,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
@@ -144,6 +145,7 @@ class CjProvider:
         self.base_url = base_url.rstrip("/")
         self.daily_points_budget = daily_points_budget
         self._points_spent_today = points_spent_today
+        self._reserve_points = reserve_points
         self._on_usage = on_usage
         self._sleep = sleep
         self._client = httpx.Client(timeout=httpx.Timeout(timeout, connect=10.0), transport=transport,
@@ -202,11 +204,15 @@ class CjProvider:
             raise ValueError(f"path fora da allowlist de leitura: {path}")
         method, op = ALLOWED_PATHS[path]
         cost = POINTS[op]
+        exhausted = f"orçamento diário local de pontos CJ atingido ({self.daily_points_budget})"
         if cost and self._points_spent_today() + cost > self.daily_points_budget:
-            raise QuotaExhausted(f"orçamento diário local de pontos CJ atingido ({self.daily_points_budget})")
+            raise QuotaExhausted(exhausted)
         if cost and self._last_points and isinstance(self._last_points.get("remaining"), int) \
                 and self._last_points["remaining"] < cost:
             raise QuotaExhausted("pontos CJ restantes insuficientes segundo pointsInfo")
+        # reserva atômica entre processos (API e scheduler): a chamada só sai se os pontos couberem no orçamento
+        if cost and self._reserve_points is not None and not self._reserve_points(cost, self.daily_points_budget):
+            raise QuotaExhausted(exhausted)
         headers = {"Content-Type": "application/json"}
         if auth:
             headers["CJ-Access-Token"] = self._access_token()

@@ -168,3 +168,20 @@ def test_trends_without_market_is_row_error_not_server_error():
     native = "Category: All categories\n\nWeek,drawer organizer: (United States)\n2026-11-01,50\n"
     parsed = imports.parse_csv("trends", native.encode(), max_bytes=10**6, context={"product_name": "X"})
     assert parsed.errors and all(e.field == "market" for e in parsed.errors)
+
+
+def test_old_trends_series_is_aged_by_source_date_not_upload(db):
+    """Série Trends antiga importada hoje: idade pela data do último ponto, então não recebe frescor cheio."""
+    from datetime import date, timedelta
+
+    from app.services.analysis import _trend_age_h
+
+    old = date.today() - timedelta(days=200)
+    commit(db, "products", PRODUCTS)
+    rows = "".join(f"Organizador X,US,drawer organizer,{(old - timedelta(weeks=i)).isoformat()},50\n" for i in range(3))
+    commit(db, "trends", "product_name,market,term,date,value\n" + rows)
+    pts = list(db.scalars(select(TrendPoint)))
+    ev = db.get(Evidence, pts[0].evidence_id)
+    assert ev.observed_at is not None and ev.observed_at.date() <= old
+    assert ev.expires_at < ev.collected_at  # já vencida na origem
+    assert _trend_age_h(pts, ev) > 24 * 190

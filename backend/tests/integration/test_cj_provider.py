@@ -172,3 +172,44 @@ def test_concurrent_calls_cannot_overspend_local_budget(cj_mock):
     for t in threads:
         t.join()
     assert sorted(results) == ["ok", "quota"] and spent["n"] == 10
+
+
+def test_budget_is_reserved_across_processes(cj_mock, settings):
+    """API e scheduler são processos distintos (lock e buffer próprios): a reserva no razão compartilhado
+    impede que os dois gastem o mesmo saldo. Cada provider/recorder aqui simula um processo."""
+    import threading
+    import time
+
+    from app.services.registry import UsageRecorder
+
+    def slow(request):
+        time.sleep(0.05)
+        return cj_mock(request)
+
+    providers = []
+    for run_id in (1, None):  # pipeline (uso em buffer) + cotação manual da API (uso gravado na hora)
+        rec = UsageRecorder(settings.active_db_path, "cj")
+        rec.run_id = run_id
+        p = CjProvider(api_key="TEST-KEY", enabled=True, transport=httpx.MockTransport(slow), daily_points_budget=10,
+                       points_spent_today=rec.spent_today, reserve_points=rec.reserve, on_usage=rec,
+                       sleep=lambda s: None)
+        p._min_interval = 0
+        providers.append(p)
+    results: list[str] = []
+    barrier = threading.Barrier(2)
+
+    def worker(p):
+        barrier.wait()
+        try:
+            p.get_product("FIXTURE-PID-1")
+            results.append("ok")
+        except QuotaExhausted:
+            results.append("quota")
+
+    threads = [threading.Thread(target=worker, args=(p,)) for p in providers]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == ["ok", "quota"]
+    assert UsageRecorder(settings.active_db_path, "cj").spent_today() == 10

@@ -510,10 +510,13 @@ def _h_trends(db: Session, r: dict, batch_id: int, ev_type: str, ttl: dict) -> b
     qid = r.get("query_id") or f"batch{batch_id}"
     val = str(r["value"]).strip()
     below = val == "<1"
+    seen = datetime.combine(r["date"], datetime.max.time()) if isinstance(r["date"], date) else None
     ev = catalog.new_evidence(db, provider="csv:google_trends", evidence_type=ev_type,
                               source_url="https://trends.google.com/", geo=r["market"], units="indice_relativo_0_100",
                               import_batch_id=batch_id, notes=f"query_id={qid}; escala relativa à consulta",
-                              expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=ttl.get("trends_hours", 168)))
+                              observed_at=seen,
+                              expires_at=(seen or datetime.now(UTC).replace(tzinfo=None))
+                              + timedelta(hours=ttl.get("trends_hours", 168)))
     existing = db.scalar(select(TrendPoint).where(TrendPoint.product_id == p.id, TrendPoint.market == r["market"],
                                                   TrendPoint.term == r["term"], TrendPoint.query_id == qid,
                                                   TrendPoint.point_date == r["date"]))

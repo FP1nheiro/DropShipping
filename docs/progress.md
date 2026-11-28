@@ -7,7 +7,7 @@ scripts). Alvo do usuário: Windows (Ryzen 7 5800X, 32 GB) — não testado em W
 Feito:
 - Especificação versionada na raiz. Contrato CJ conferido na documentação oficial (28/11/2026).
 - Backend completo do P0 (ver `implementation-plan.md`), CLI, scheduler, relatórios, demo isolada.
-- Testes backend: `cd backend && uv run pytest -q` → **164 passed** (unit + integração; sem rede externa); `ruff check` limpo.
+- Testes backend: `cd backend && uv run pytest -q` → **167 passed** (unit + integração; sem rede externa); `ruff check` limpo.
 - `.\scripts\test.ps1 -BackendOnly` e `.\scripts\cli.ps1 providers status` executados com sucesso em pwsh 7 (Linux).
 - Fluxo demo ponta a ponta: `demo seed` → `--demo research run --no-discover` → 3 `review_ready`,
   2 `below_target`, 5 `blocked`, 1 `not_viable`, demais `needs_evidence`.
@@ -47,8 +47,7 @@ Revisão automática do PR #1 (5 achados, todos confirmados e corrigidos com tes
   (`/shipping/quote`) também passa a gravar `totalPostageFee`.
 - Terceira rodada: capacidade de caixa desconhecida (sem câmbio USD/BRL) agora é `needs_evidence`, nunca
   `review_ready`; `schedule_cron`/`timezone` inválidos são recusados ao salvar; checagem de orçamento CJ +
-  envio serializados por processo (limitação: API e scheduler são processos distintos — sobreposição entre
-  eles pode exceder o orçamento local em no máximo uma chamada).
+  envio serializados por processo (entre processos, ver nona rodada).
 - Quarta rodada: preço sugerido por mediana ignora ofertas de concorrente vencidas (TTL `competitors_hours`) e
   converte ofertas `includes_tax=false` para preço bruto com o `collected_tax_rate` do mercado (sem tributo
   conhecido, a oferta é ignorada e o motivo aparece em "faltando").
@@ -65,3 +64,7 @@ Revisão automática do PR #1 (5 achados, todos confirmados e corrigidos com tes
   trabalho (API, scheduler, CLI e na inicialização) um `running` sem lock vivo e um `queued` com mais de 10 min
   viram `failed` com motivo. O lock é renovado a cada commit da execução e liberado na hora se o processo dono
   (mesmo host) não existe mais (no Windows via `OpenProcess`, nunca `os.kill`).
+- Nona rodada: orçamento de pontos CJ reservado de forma atômica entre processos (API e scheduler) num razão
+  SQLite próprio (`<db>-cjbudget`, `BEGIN IMMEDIATE`), fora da transação longa do pipeline; a reserva é
+  conservadora (conta mesmo se a chamada falhar). CAC em moeda sem câmbio vira dado ausente (pré-ads mantido,
+  sem 500). Frescor do Trends medido pela data do último ponto da série, não pelo upload.
