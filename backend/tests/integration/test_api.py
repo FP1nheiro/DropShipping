@@ -35,7 +35,7 @@ def test_validation_error_shape(client):
 
 
 def test_settings_never_expose_secret(client, settings):
-    settings.cj_api_key = SecretStr("CJ123@api@SUPERSECRETVALUE")
+    settings.cj_api_key = SecretStr("fake-key-SUPERSECRETVALUE")
     r = client.get("/api/v1/settings")
     assert "SUPERSECRET" not in r.text and r.json()["environment"]["cj_api_key"] == "configurada"
     assert "SUPERSECRET" not in client.get("/api/v1/providers").text
