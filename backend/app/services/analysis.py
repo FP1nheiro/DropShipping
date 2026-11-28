@@ -84,6 +84,16 @@ def restricted_hits(product: Product, cfg: AppConfig) -> list[str]:
     return hits
 
 
+def _fx_age_h(r: FxRate) -> Decimal:
+    """Idade da taxa: a maior entre coleta e data da cotação na fonte (fins de semana não contam, PTAX não publica)."""
+    by_collect = _age_h(r.collected_at)
+    end_of_rate_day = datetime.combine(r.rate_date, datetime.max.time())
+    by_source = _age_h(end_of_rate_day)
+    weekend_days = sum(1 for i in range(1, (_now().date() - r.rate_date).days + 1)
+                       if (r.rate_date + timedelta(days=i)).weekday() >= 5)
+    return max(by_collect, max(Decimal(0), by_source - Decimal(24 * weekend_days)))
+
+
 def load_fx(db: Session, max_age_hours: int | None = None) -> tuple[FxTable, dict[tuple[str, str], FxRate]]:
     """Última taxa por par. Com `max_age_hours`, taxas coletadas há mais tempo ficam fora (viram câmbio ausente)."""
     table = FxTable()
@@ -91,7 +101,7 @@ def load_fx(db: Session, max_age_hours: int | None = None) -> tuple[FxTable, dic
     for r in db.scalars(select(FxRate).order_by(FxRate.rate_date.asc(), FxRate.collected_at.asc())):
         latest[(r.base, r.quote)] = r
     if max_age_hours is not None:
-        latest = {k: r for k, r in latest.items() if _age_h(r.collected_at) <= max_age_hours}
+        latest = {k: r for k, r in latest.items() if _fx_age_h(r) <= max_age_hours}
     for (b, q), r in latest.items():
         table.add(FxQuote(b, q, r.rate, r.rate_date, r.source))
     return table, latest
@@ -244,19 +254,26 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
 
     # ---------------- estoque (não inferir país pelo nome do armazém)
     inv = list(db.scalars(select(InventorySnapshot).where(InventorySnapshot.listing_id == listing.id)
-                          .order_by(InventorySnapshot.collected_at.desc()).limit(10)))
+                          .order_by(InventorySnapshot.collected_at.desc()).limit(50)))
     stock_qty: int | None = None
     if inv:
-        latest = inv[0]
-        stock_qty = latest.quantity
-        evidence_ids.append(latest.evidence_id)
+        # snapshot mais recente por armazém/país; usa o da origem cotada, senão soma os armazéns conhecidos
+        per_country: dict[str | None, InventorySnapshot] = {}
+        for snap in inv:
+            per_country.setdefault(snap.country_code, snap)
+        origin = quote.origin_country if quote else None
+        chosen = [per_country[origin]] if origin in per_country else list(per_country.values())
+        known = [c for c in chosen if c.quantity is not None]
+        stock_qty = sum(c.quantity for c in known) if known else None  # type: ignore[misc]
+        evidence_ids.extend(c.evidence_id for c in chosen)
         if stock_qty is None:
             essentials["stock"] = "missing"
         elif stock_qty <= 0:
             essentials["stock"] = "ok"
-            extra_not_viable.append("estoque observado zerado")
+            extra_not_viable.append("estoque observado zerado" + (f" na origem {origin}" if origin in per_country else ""))
         else:
-            essentials["stock"] = "expired" if _age_h(latest.collected_at) > ttl.inventory_hours else "ok"
+            oldest = min(c.collected_at for c in known)
+            essentials["stock"] = "expired" if _age_h(oldest) > ttl.inventory_hours else "ok"
     else:
         essentials["stock"] = "missing"
         missing.append("estoque do fornecedor")
@@ -419,7 +436,9 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
             evidence_ids=[top.evidence_id],
             explanation=f"{top.value} buscas/mês estimadas para '{top.term}' ({method}). Buscas ≠ vendas.",
             inputs={"term": top.term, "value": str(top.value), "period": f"{top.period_start}..{top.period_end}"})
-        if _age_h(ev.collected_at if ev else None) > ttl.keywords_hours:
+        # relatório antigo importado hoje continua antigo: idade pelo fim do período do relatório
+        kp_seen = datetime.combine(top.period_end, datetime.max.time()) if top.period_end else (ev.collected_at if ev else None)
+        if _age_h(kp_seen) > ttl.keywords_hours:
             essentials["demand"] = "expired"
             missing.append(f"demanda (Keyword Planner) em {market_code} vencida (> {ttl.keywords_hours}h): reimportar")
         else:

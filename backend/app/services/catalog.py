@@ -147,9 +147,10 @@ def upsert_listing(db: Session, *, supplier: Supplier, variant: Variant, provide
 
 
 def add_inventory(db: Session, listing: SupplierListing, *, country_code: str | None, quantity: int | None,
-                  evidence: Evidence) -> InventorySnapshot:
+                  evidence: Evidence, collected_at: datetime | None = None) -> InventorySnapshot:
+    """`collected_at` = momento da observação na fonte (não o da importação)."""
     snap = InventorySnapshot(listing_id=listing.id, country_code=country_code, quantity=quantity,
-                             evidence_id=evidence.id)
+                             evidence_id=evidence.id, **({"collected_at": collected_at} if collected_at else {}))
     db.add(snap)
     db.flush()
     return snap

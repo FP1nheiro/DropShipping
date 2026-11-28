@@ -258,10 +258,78 @@ def test_stale_fx_and_stale_demand_never_review_ready(settings, db):
         assert o.status == "needs_evidence" and any("capacidade" in r for r in o.status_reasons)
         for r in s.scalars(select(FxRate)):
             r.collected_at = utcnow()
-        for k in s.scalars(select(MarketSignal)):
-            s.get(Evidence, k.evidence_id).collected_at = utcnow() - timedelta(hours=cfg.ttl.keywords_hours + 1)
+        for k in s.scalars(select(MarketSignal)):  # relatório antigo importado "hoje": idade pelo period_end
+            k.period_end = (utcnow() - timedelta(hours=cfg.ttl.keywords_hours + 48)).date()
     rid3, _ = run_once(settings, Registry(settings, settings.active_db_path))
     with session_scope(settings.active_db_path) as s:
         o = s.scalar(select(Opportunity).where(Opportunity.run_id == rid3, Opportunity.listing_id == base.listing_id,
                                                Opportunity.market == "US"))
         assert o.status == "needs_evidence" and any("demand: expired" in r for r in o.status_reasons)
+
+
+def test_stock_uses_quoted_origin_and_source_time(settings, db):
+    """Estoque por armazém: zero nos EUA não anula estoque na origem cotada (CN);
+    estoque importado com data antiga na fonte fica 'expired' mesmo importado hoje."""
+    from datetime import timedelta
+
+    from app.db.base import utcnow
+    from app.models import InventorySnapshot
+    from app.services import catalog
+
+    seed_real_like(db)
+    cfg = load_config(db)
+    save_config(db, cfg.model_copy(update={"fixed_costs_month_brl": Decimal(100), "category_risk": {"casa": "low"}}))
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        us = s.scalar(select(Opportunity).where(Opportunity.run_id == rid, Opportunity.market == "US",
+                                                Opportunity.status == "review_ready"))
+        lst = s.get(__import__("app.models", fromlist=["SupplierListing"]).SupplierListing, us.listing_id)
+        snap = s.scalar(select(InventorySnapshot).where(InventorySnapshot.listing_id == lst.id))
+        catalog.add_inventory(s, lst, country_code="US", quantity=0, evidence=s.get(Evidence, snap.evidence_id),
+                              collected_at=utcnow())
+    rid2, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        o = s.scalar(select(Opportunity).where(Opportunity.run_id == rid2, Opportunity.listing_id == us.listing_id,
+                                               Opportunity.market == "US"))
+        assert o.status == "review_ready", o.status_reasons  # frete cotado de CN, onde há 500 unidades
+        for sn in s.scalars(select(InventorySnapshot).where(InventorySnapshot.listing_id == us.listing_id)):
+            sn.collected_at = utcnow() - timedelta(hours=cfg.ttl.inventory_hours + 1)
+    rid3, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        o = s.scalar(select(Opportunity).where(Opportunity.run_id == rid3, Opportunity.listing_id == us.listing_id,
+                                               Opportunity.market == "US"))
+        assert o.status == "needs_evidence" and any("stock: expired" in r for r in o.status_reasons)
+
+
+def test_imported_inventory_keeps_source_observation_time(db):
+    from datetime import date, timedelta
+
+    from app.models import InventorySnapshot
+    from tests.integration.helpers import commit
+
+    old = (date.today() - timedelta(days=10)).isoformat()
+    commit(db, "products",
+           "product_name,category,supplier,supplier_product_id,supplier_variant_id,variant_sku,variant_attributes,price,"
+           "currency,origin_country,weight_g,stock_qty,stock_country,gtin,url,image_url,collected_at,evidence_type,source_url\n"
+           f"Old Stock,casa,S,P1,V1,SKU-OLD,,2.00,USD,CN,100,50,CN,,https://example.com/p,,{old},observed,\n")
+    snap = db.scalar(select(InventorySnapshot))
+    assert snap.collected_at.date() == date.fromisoformat(old)
+
+
+def test_product_cap_counts_only_listings_that_pass_cost_filter(settings, db):
+    from tests.integration.helpers import commit
+
+    seed_real_like(db)
+    # produtos mais recentes, todos acima do teto de custo: não podem consumir a cota de max_products
+    rows = "".join(f"Caro {i},casa,S,PX{i},VX{i},SKU-X{i},,999.00,USD,CN,100,5,CN,,https://example.com/x{i},,"
+                   f"{__import__('datetime').date.today().isoformat()},observed,\n" for i in range(3))
+    commit(db, "products",
+           "product_name,category,supplier,supplier_product_id,supplier_variant_id,variant_sku,variant_attributes,price,"
+           "currency,origin_country,weight_g,stock_qty,stock_country,gtin,url,image_url,collected_at,evidence_type,source_url\n"
+           + rows)
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path), max_products=2)
+    with session_scope(settings.active_db_path) as s:
+        run = s.get(JobRun, rid)
+        assert run.counters["candidates"] >= 2 and run.counters["prefiltered_out"] >= 3

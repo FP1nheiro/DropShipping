@@ -448,7 +448,8 @@ def _h_products(db: Session, r: dict, batch_id: int, ev_type: str, ttl: dict) ->
                                         source_url=r.get("source_url") or r.get("url"), observed_at=collected,
                                         geo=r.get("stock_country"), units="unidades", import_batch_id=batch_id,
                                         expires_at=collected + timedelta(hours=ttl.get("inventory_hours", 24)))
-        catalog.add_inventory(db, listing, country_code=r.get("stock_country"), quantity=r["stock_qty"], evidence=ev_stock)
+        catalog.add_inventory(db, listing, country_code=r.get("stock_country"), quantity=r["stock_qty"], evidence=ev_stock,
+                              collected_at=collected)
     return True
 
 

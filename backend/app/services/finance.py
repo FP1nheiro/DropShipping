@@ -129,6 +129,22 @@ def calculate_scenario(inp: ScenarioInput, fx: FxTable, calc_currency: str = "US
             missing.append(f"fx:{m.currency}->{calc_currency}")
             return None
 
+    def need_opt(name: str, m: Money | None) -> Decimal | None:
+        """Custo opcional: ausente = 0; presente sem câmbio = dado obrigatório ausente (nunca zera em silêncio)."""
+        if m is None:
+            return ZERO
+        try:
+            return fx.convert(m, calc_currency).amount
+        except FxMissing:
+            missing.append(f"fx:{m.currency}->{calc_currency} ({name})")
+            return None
+
+    gw_fixed = need_opt("taxa_fixa_gateway", inp.gateway.fixed if inp.gateway else None)
+    pl_fixed = need_opt("taxa_fixa_plataforma", inp.platform.fixed if inp.platform else None)
+    seller_tax_conv = need_opt("tributos_vendedor", inp.seller_borne_taxes)
+    other_conv = need_opt("outros_variaveis", inp.other_variable)
+    optional_ok = None not in (gw_fixed, pl_fixed, seller_tax_conv, other_conv)
+
     price = need("preco_final", inp.price_final)
     product = need("custo_produto", inp.product_cost)
     shipping = need("frete", inp.shipping_cost)
@@ -145,7 +161,7 @@ def calculate_scenario(inp: ScenarioInput, fx: FxTable, calc_currency: str = "US
         flags.append("preco_invalido")
         price = None
 
-    if None in (price, product, shipping) or inp.collected_tax_rate is None:
+    if None in (price, product, shipping) or inp.collected_tax_rate is None or not optional_ok:
         v.update(dict.fromkeys(
             ["receita_liquida_tributos", "custo_variavel_sem_ads", "contribuicao_pre_ads",
              "contribuicao_pos_ads", "margem_pre_ads", "margem_pos_ads", "cac_equilibrio_variavel",
@@ -158,18 +174,12 @@ def calculate_scenario(inp: ScenarioInput, fx: FxTable, calc_currency: str = "US
     collected_tax = price * rate / (ONE + rate)  # tributo embutido no preço final
     receita_liq = price - collected_tax
 
-    def fee_amount(fee: Fee | None) -> Decimal:
-        if fee is None:
-            return ZERO
-        fixed = _conv(fx, fee.fixed, calc_currency) or ZERO
-        return price * fee.pct + fixed
-
-    gateway = fee_amount(inp.gateway)
-    platform = fee_amount(inp.platform)
+    gateway = (price * inp.gateway.pct + gw_fixed) if inp.gateway else ZERO  # type: ignore[operator]
+    platform = (price * inp.platform.pct + pl_fixed) if inp.platform else ZERO  # type: ignore[operator]
     fx_cost = receita_liq * inp.fx_spread_pct
-    seller_tax = _conv(fx, inp.seller_borne_taxes, calc_currency) or ZERO
+    seller_tax = seller_tax_conv or ZERO
     provision = price * inp.loss_provision_pct
-    other = _conv(fx, inp.other_variable, calc_currency) or ZERO
+    other = other_conv or ZERO
 
     custo_var = product + shipping + seller_tax + gateway + platform + fx_cost + provision + other
     contrib_pre = receita_liq - custo_var

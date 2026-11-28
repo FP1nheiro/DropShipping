@@ -162,3 +162,11 @@ def test_locale_parsing():
 def test_rounding_bankers():
     assert usd("2.345").rounded().amount == Decimal("2.34")
     assert usd("2.355").rounded().amount == Decimal("2.36")
+
+
+def test_fixed_fee_without_fx_is_missing_not_crash(fx):
+    """Taxa fixa em moeda sem câmbio: nunca derruba a execução nem vira zero em silêncio."""
+    r = calculate_scenario(spec_example(gateway=Fee(fixed=Money(Decimal(50), "JPY"))), fx)
+    assert "dados_obrigatorios_ausentes" in r.flags
+    assert any("JPY" in m and "taxa_fixa_gateway" in m for m in r.missing)
+    assert r.values["contribuicao_pre_ads"] is None

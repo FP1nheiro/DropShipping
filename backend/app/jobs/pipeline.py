@@ -218,7 +218,6 @@ def _pipeline(ctx: RunContext, settings: Settings, registry: Registry) -> None:
         p = lst.variant.product
         if p.id not in seen_products and len(seen_products) >= params.max_products:
             continue
-        seen_products.add(p.id)
         hits = restricted_hits(p, cfg)
         if hits:  # mantido no pool para aparecer como `blocked` com motivo explícito
             ctx.counters["blocked"] = ctx.counters.get("blocked", 0) + 1
@@ -227,6 +226,7 @@ def _pipeline(ctx: RunContext, settings: Settings, registry: Registry) -> None:
             ctx.counters["prefiltered_out"] += 1
             ctx.log("INFO", "prefilter", f"listing {lst.id} custo {lst.price} USD acima do teto")
             continue
+        seen_products.add(p.id)  # conta o produto só depois de passar no filtro de custo
         candidates.append(lst)
     ctx.counters["candidates"] = len(candidates)
     if not candidates:
