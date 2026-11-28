@@ -7,7 +7,7 @@ scripts). Alvo do usuário: Windows (Ryzen 7 5800X, 32 GB) — não testado em W
 Feito:
 - Especificação versionada na raiz. Contrato CJ conferido na documentação oficial (28/11/2026).
 - Backend completo do P0 (ver `implementation-plan.md`), CLI, scheduler, relatórios, demo isolada.
-- Testes backend: `cd backend && uv run pytest -q` → **193 passed** (unit + integração; sem rede externa); `ruff check` limpo.
+- Testes backend: `cd backend && uv run pytest -q` → **196 passed** (unit + integração; sem rede externa); `ruff check` limpo.
 - `.\scripts\test.ps1 -BackendOnly` e `.\scripts\cli.ps1 providers status` executados com sucesso em pwsh 7 (Linux).
 - Fluxo demo ponta a ponta: `demo seed` → `--demo research run --no-discover` → 3 `review_ready`,
   2 `below_target`, 5 `blocked`, 1 `not_viable`, demais `needs_evidence`.
@@ -87,3 +87,6 @@ Revisão automática do PR #1 (5 achados, todos confirmados e corrigidos com tes
 - Décima sexta rodada: moedas do simulador (inclusive `fx_overrides`) validadas por ISO 4217 → 422; projeção de
   caixa recusa valores monetários negativos e `refund_reserve_pct` fora de 0–1; horário de fonte no futuro é
   recusado na importação e tratado como idade desconhecida (vencido) na análise, nunca como "fresco".
+- Décima sétima rodada: observação de anúncio é única por (produto, plataforma, ID/URL, mercado), não só por
+  ID; migration `0002_ad_obs_identity` recria a tabela preservando as linhas (com teste de ida e volta e teste
+  de que os modelos batem com as migrations).

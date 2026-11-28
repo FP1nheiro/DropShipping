@@ -244,3 +244,24 @@ def test_future_source_timestamps_rejected():
             f",X,US,https://example.com/a,s,10,USD,0,1,true,{future}\n")
     parsed = imports.parse_csv("competitors", comp.encode(), max_bytes=10**6)
     assert [e.field for e in parsed.errors] == ["observed_at"]
+
+
+def test_same_ad_in_two_markets_keeps_both_observations(db):
+    """Mesmo ad_id observado em US e GB (ou ligado a outro produto) não sobrescreve a observação anterior."""
+    from app.models import AdObservation
+    from tests.integration.helpers import commit, seed_real_like
+
+    seed_real_like(db)
+    header = imports.TEMPLATES["ads"].header()
+
+    def row(market: str) -> str:
+        vals = {"product_name": "Test Organizer", "platform": "meta", "ad_id": "AD-1", "url": "https://example.com/ad/1",
+                "market": market, "first_seen": "2026-11-01", "last_seen": "2026-11-20"}
+        return ",".join(vals.get(h, "") for h in header)
+
+    commit(db, "ads", ",".join(header) + "\n" + row("US") + "\n")
+    commit(db, "ads", ",".join(header) + "\n" + row("GB") + "\n")
+    commit(db, "ads", ",".join(header) + "\n" + row("US").replace("2026-11-20", "2026-11-25") + "\n")
+    obs = {o.market: o for o in db.scalars(select(AdObservation).where(AdObservation.canonical_ref == "AD-1"))}
+    assert set(obs) == {"US", "GB"}
+    assert str(obs["US"].last_seen) == "2026-11-25"  # reimportação no mesmo mercado atualiza, não duplica

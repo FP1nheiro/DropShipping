@@ -590,10 +590,12 @@ def _h_ads(db: Session, r: dict, batch_id: int, ev_type: str, ttl: dict) -> bool
     ref = (r.get("ad_id") or r["url"]).strip()
     ev = catalog.new_evidence(db, provider=f"csv:ads_{r['platform']}", evidence_type=ev_type, source_url=r["url"],
                               geo=r.get("market"), import_batch_id=batch_id, units="anuncio")
-    existing = db.scalar(select(AdObservation).where(AdObservation.platform == r["platform"],
-                                                     AdObservation.canonical_ref == ref))
-    obj = existing or AdObservation(product_id=p.id, platform=r["platform"], canonical_ref=ref)
-    obj.url, obj.market, obj.advertiser = r["url"], r.get("market"), r.get("advertiser")
+    market = r.get("market")
+    existing = db.scalar(select(AdObservation).where(
+        AdObservation.product_id == p.id, AdObservation.platform == r["platform"], AdObservation.canonical_ref == ref,
+        AdObservation.market == market if market else AdObservation.market.is_(None)))
+    obj = existing or AdObservation(product_id=p.id, platform=r["platform"], canonical_ref=ref, market=market)
+    obj.url, obj.advertiser = r["url"], r.get("advertiser")
     obj.first_seen = min(filter(None, [obj.first_seen, r.get("first_seen")]), default=None)
     obj.last_seen = max(filter(None, [obj.last_seen, r.get("last_seen")]), default=None)
     obj.status, obj.metrics, obj.evidence_id = r.get("status"), {"notes": r.get("notes")}, ev.id

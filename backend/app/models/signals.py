@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, Index, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, utcnow
@@ -76,7 +76,9 @@ class CompetitorOffer(Base):
 
 class AdObservation(Base):
     __tablename__ = "ad_observations"
-    __table_args__ = (UniqueConstraint("platform", "canonical_ref"),)
+    # o mesmo anúncio pode ser observado em vários mercados/produtos: cada associação é uma observação própria
+    __table_args__ = (Index("uq_ad_observation_identity", "product_id", "platform", "canonical_ref",
+                            text("coalesce(market, '')"), unique=True),)
     id: Mapped[int] = mapped_column(primary_key=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
     platform: Mapped[str] = mapped_column(String(30))
