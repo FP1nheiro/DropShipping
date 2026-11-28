@@ -45,7 +45,7 @@ def cmd_providers(a: argparse.Namespace) -> int:
 
 
 def cmd_research_run(a: argparse.Namespace) -> int:
-    from app.jobs.pipeline import RunParams, create_run, execute_run
+    from app.jobs.pipeline import RunParams, create_run, execute_run, recover_abandoned_runs
     from app.services.app_config import load_config
     from app.services.registry import get_registry
 
@@ -54,6 +54,7 @@ def cmd_research_run(a: argparse.Namespace) -> int:
     req = {"countries": a.countries.split(",") if a.countries else None, "max_products": a.max_products,
            "max_quoted": a.max_quoted, "discover": not a.no_discover}
     with session_scope(s.active_db_path) as db:
+        recover_abandoned_runs(db)
         cfg = load_config(db)
         params = RunParams.from_request(cfg, {k: v for k, v in req.items() if v is not None})
         run = create_run(db, cfg, params, "cli")

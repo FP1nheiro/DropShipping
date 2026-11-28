@@ -7,7 +7,7 @@ scripts). Alvo do usuário: Windows (Ryzen 7 5800X, 32 GB) — não testado em W
 Feito:
 - Especificação versionada na raiz. Contrato CJ conferido na documentação oficial (28/11/2026).
 - Backend completo do P0 (ver `implementation-plan.md`), CLI, scheduler, relatórios, demo isolada.
-- Testes backend: `cd backend && uv run pytest -q` → **161 passed** (unit + integração; sem rede externa); `ruff check` limpo.
+- Testes backend: `cd backend && uv run pytest -q` → **164 passed** (unit + integração; sem rede externa); `ruff check` limpo.
 - `.\scripts\test.ps1 -BackendOnly` e `.\scripts\cli.ps1 providers status` executados com sucesso em pwsh 7 (Linux).
 - Fluxo demo ponta a ponta: `demo seed` → `--demo research run --no-discover` → 3 `review_ready`,
   2 `below_target`, 5 `blocked`, 1 `not_viable`, demais `needs_evidence`.
@@ -61,3 +61,7 @@ Revisão automática do PR #1 (5 achados, todos confirmados e corrigidos com tes
   produtos por execução só conta produtos que passam no teto de custo.
 - Sétima rodada: `gateway_fee_fixed` vazio é dado ausente (`payment_fees` → `needs_evidence`), nunca zero
   implícito; zero explícito continua válido. O alerta do painel cita as duas partes da tarifa.
+- Oitava rodada: execução abandonada (queda, `stop.ps1`) não trava mais a pesquisa: antes de aceitar novo
+  trabalho (API, scheduler, CLI e na inicialização) um `running` sem lock vivo e um `queued` com mais de 10 min
+  viram `failed` com motivo. O lock é renovado a cada commit da execução e liberado na hora se o processo dono
+  (mesmo host) não existe mais (no Windows via `OpenProcess`, nunca `os.kill`).

@@ -22,7 +22,7 @@ from sqlalchemy import select
 from app.core.config import Settings
 from app.db.migrate import upgrade
 from app.db.session import session_scope
-from app.jobs.pipeline import RunParams, create_run, execute_run
+from app.jobs.pipeline import RunParams, create_run, execute_run, recover_abandoned_runs
 from app.models import JobRun
 from app.services.app_config import load_config
 from app.services.registry import get_registry
@@ -66,6 +66,7 @@ def run_scheduled(settings: Settings, trigger_name: str = "scheduled", scheduled
         if not cfg.schedule_enabled and trigger_name != "manual":
             log.info("agendamento desativado na configuração; ignorando disparo")
             return "skipped"
+        recover_abandoned_runs(db)
         active = db.scalar(select(JobRun).where(JobRun.status.in_(("queued", "running"))).limit(1))
         if active:
             log.warning("execução já ativa; disparo ignorado", extra={"ctx": {"run_id": active.id}})
@@ -105,6 +106,7 @@ def sync_schedule(sched: BaseScheduler, settings: Settings, current: dict[str, s
 def serve(settings: Settings) -> None:
     upgrade(settings.active_db_path)
     with session_scope(settings.active_db_path) as db:
+        recover_abandoned_runs(db)
         cfg = load_config(db)
     sched = BlockingScheduler(timezone=ZoneInfo(cfg.timezone),
                               job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 3600})

@@ -351,3 +351,79 @@ def test_blank_fixed_gateway_fee_is_missing_not_zero(settings, db):
         for o in opps:
             assert o.status == "needs_evidence"
             assert any("payment_fees" in r for r in o.status_reasons)
+
+
+def _dead_pid() -> int:
+    import subprocess
+    import sys
+
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()
+    return p.pid
+
+
+def test_abandoned_run_is_recovered_before_new_work(settings, db):
+    """Processo morto (stop.ps1/queda) deixa 'running' + lock: a próxima pesquisa não pode ficar bloqueada."""
+    import socket
+    from datetime import timedelta
+
+    from app.db.base import utcnow
+    from app.jobs.pipeline import LOCK_NAME
+    from app.jobs.scheduler import run_scheduled
+
+    seed_real_like(db)
+    stuck = JobRun(kind="research", trigger="manual", status="running", params={}, started_at=utcnow())
+    old_queued = JobRun(kind="research", trigger="manual", status="queued", params={},
+                        created_at=utcnow() - timedelta(hours=1))
+    db.add_all([stuck, old_queued])
+    db.commit()
+    assert locks.acquire(db, LOCK_NAME, f"{socket.gethostname()}:{_dead_pid()}:run{stuck.id}")
+    status = run_scheduled(settings, "manual")
+    assert status in ("completed", "partial")
+    with session_scope(settings.active_db_path) as s:
+        for rid in (stuck.id, old_queued.id):
+            r = s.get(JobRun, rid)
+            assert r.status == "failed" and "processo terminou" in r.error and r.finished_at is not None
+        assert locks.holder(s, LOCK_NAME) is None
+
+
+def test_live_or_fresh_runs_are_not_recovered(settings, db):
+    import socket
+
+    from app.jobs.pipeline import LOCK_NAME, recover_abandoned_runs
+
+    live = JobRun(kind="research", trigger="manual", status="running", params={})
+    fresh = JobRun(kind="research", trigger="manual", status="queued", params={})
+    db.add_all([live, fresh])
+    db.commit()
+    assert locks.acquire(db, LOCK_NAME, f"{locks.owner_id()}:run{live.id}")  # este processo: vivo
+    assert recover_abandoned_runs(db) == []
+    assert db.get(JobRun, live.id).status == "running" and db.get(JobRun, fresh.id).status == "queued"
+    assert locks.owner_alive(f"{socket.gethostname()}:{_dead_pid()}:run1") is False
+    assert locks.owner_alive("outro-host:123:run1") is None
+    locks.release(db, LOCK_NAME, f"{locks.owner_id()}:run{live.id}")
+
+
+def test_lock_is_renewed_while_run_is_active(settings, db, monkeypatch):
+    """Execução mais longa que o prazo do lock: cada commit renova, então outro processo não sobrepõe."""
+    from datetime import timedelta
+    from functools import partial
+
+    from app.db.base import utcnow
+    from app.jobs import pipeline
+    from app.models import AppLock
+
+    seed_real_like(db)
+    db.commit()
+    monkeypatch.setattr(pipeline.locks, "acquire", partial(locks.acquire, ttl=timedelta(seconds=1)))
+    seen: dict = {}
+    real = pipeline._pipeline
+
+    def spy(ctx, *a):
+        real(ctx, *a)
+        seen["expires_at"] = ctx.db.get(AppLock, pipeline.LOCK_NAME).expires_at
+
+    monkeypatch.setattr(pipeline, "_pipeline", spy)
+    _, status = run_once(settings, Registry(settings, settings.active_db_path))
+    assert status in ("completed", "partial")
+    assert seen["expires_at"] > utcnow() + timedelta(hours=1)

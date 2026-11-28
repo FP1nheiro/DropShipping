@@ -19,6 +19,8 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.logging import configure_logging
 from app.db.migrate import upgrade
+from app.db.session import session_scope
+from app.jobs.pipeline import recover_abandoned_runs
 
 log = logging.getLogger("app")
 
@@ -30,6 +32,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         upgrade(settings.active_db_path)
+        with session_scope(settings.active_db_path) as db:
+            recover_abandoned_runs(db)
         log.info("api iniciada", extra={"ctx": {"mode": "demo" if settings.demo_mode else "real",
                                                 "db": str(settings.active_db_path)}})
         yield

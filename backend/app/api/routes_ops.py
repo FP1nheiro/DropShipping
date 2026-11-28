@@ -20,7 +20,7 @@ from app.core.errors import AppError, Conflict, NotFound, ValidationFailed
 from app.core.money import Money
 from app.db.base import utcnow
 from app.jobs import executor
-from app.jobs.pipeline import RunParams, create_run
+from app.jobs.pipeline import RunParams, create_run, recover_abandoned_runs
 from app.models import (
     AuditEvent,
     CostAssumption,
@@ -68,6 +68,7 @@ class RunIn(BaseModel):
 
 @router.post("/runs", status_code=202)
 def create_run_route(body: RunIn, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+    recover_abandoned_runs(db)
     active = db.scalar(select(JobRun).where(JobRun.status.in_(("queued", "running"))).limit(1))
     if active:
         raise Conflict(f"já existe execução ativa (#{active.id})", details={"run_id": active.id})

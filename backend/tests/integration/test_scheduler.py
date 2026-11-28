@@ -41,8 +41,13 @@ def test_disabled_schedule_skips(settings):
 
 
 def test_skips_when_run_active(settings):
+    from app.jobs import locks
+
     with session_scope(settings.active_db_path) as db:
-        db.add(JobRun(trigger="manual", status="running", params={}))
+        run = JobRun(trigger="manual", status="running", params={})
+        db.add(run)
+        db.flush()
+        assert locks.acquire(db, "research", f"{locks.owner_id()}:run{run.id}")  # dono vivo (este processo)
     assert run_scheduled(settings) == "skipped"
 
 

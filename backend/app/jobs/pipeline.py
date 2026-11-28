@@ -93,8 +93,8 @@ def create_run(db: Session, cfg: AppConfig, params: RunParams, trigger: str,
 
 
 class RunContext:
-    def __init__(self, db: Session, run: JobRun, registry: Registry | None = None):
-        self.db, self.run, self.registry = db, run, registry
+    def __init__(self, db: Session, run: JobRun, registry: Registry | None = None, lock_owner: str | None = None):
+        self.db, self.run, self.registry, self.lock_owner = db, run, registry, lock_owner
         self.counters: dict[str, int] = dict.fromkeys(
             ["discovered", "candidates", "prefiltered_out", "quotes_fetched", "quotes_cached", "analyzed",
              "provider_calls_failed", "fx_updated"], 0)
@@ -104,6 +104,9 @@ class RunContext:
     def commit(self) -> None:
         if self.registry is not None:
             self.registry.cj_usage.flush_into(self.db)
+        if self.lock_owner:
+            # renova o prazo do lock na mesma transação: execução viva nunca perde o lock por tempo
+            locks.refresh(self.db, LOCK_NAME, self.lock_owner, commit=False)
         self.db.commit()
 
     def log(self, level: str, stage: str, msg: str) -> None:
@@ -127,6 +130,35 @@ class RunContext:
             self.unavailable.append(msg)
 
 
+QUEUED_GRACE = timedelta(minutes=10)
+
+
+def recover_abandoned_runs(db: Session) -> list[int]:
+    """Marca como 'failed' execuções cujo processo dono não existe mais (queda, stop.ps1, reinício do SO).
+
+    Uma execução 'running' só é viva enquanto o lock `research` estiver com ela (o dono renova a cada commit);
+    uma 'queued' que nunca começou é abandonada após QUEUED_GRACE. Chamado antes de aceitar novo trabalho.
+    """
+    locks.reap(db, LOCK_NAME)
+    holder = locks.holder(db, LOCK_NAME)
+    now = utcnow()
+    recovered: list[int] = []
+    for run in db.scalars(select(JobRun).where(JobRun.status.in_(("queued", "running")))):
+        if holder and holder.endswith(f":run{run.id}"):
+            continue
+        if run.status == "queued" and now - run.created_at < QUEUED_GRACE:
+            continue
+        reason = ("execução interrompida: o processo terminou antes de finalizar" if run.status == "running"
+                  else "execução nunca iniciada: o processo terminou antes de começar")
+        run.status, run.error, run.finished_at = "failed", reason, now
+        db.add(JobRunLog(run_id=run.id, level="ERROR", stage=run.current_stage or "-", message=reason))
+        recovered.append(run.id)
+    if recovered:
+        db.commit()
+        log.warning("execuções abandonadas recuperadas", extra={"ctx": {"run_ids": recovered}})
+    return recovered
+
+
 def execute_run(run_id: int, settings: Settings, registry: Registry, db_path: Path | str | None = None) -> str:
     """Executa uma pesquisa. Seguro para chamar de thread (API), scheduler ou CLI."""
     db_path = db_path or settings.active_db_path
@@ -142,7 +174,7 @@ def execute_run(run_id: int, settings: Settings, registry: Registry, db_path: Pa
         try:
             run.status, run.started_at = "running", utcnow()
             db.commit()
-            ctx = RunContext(db, run, registry)
+            ctx = RunContext(db, run, registry, lock_owner=owner)
             registry.cj_usage.run_id = run.id
             try:
                 _pipeline(ctx, settings, registry)
