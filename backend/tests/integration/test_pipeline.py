@@ -536,3 +536,24 @@ def test_quote_priority_counts_only_demand_in_requested_markets(db):
     pid = db.scalar(select(Product.id).where(Product.name == "Test Organizer"))
     assert demand_markets(db, [pid], ["US", "GB"]) == {pid: {"US"}}
     assert demand_markets(db, [pid], ["DE", "FR"]) == {}
+
+
+def test_demand_top_term_is_chosen_among_fresh_reports(settings, db):
+    """Relatório KP antigo com volume maior não esconde o relatório vigente de volume menor."""
+    from datetime import date, timedelta
+
+    from tests.integration.helpers import commit
+
+    seed_real_like(db)  # termo vigente: 20000 buscas, period_end = hoje
+    old_end = (date.today() - timedelta(days=200)).isoformat()
+    old_start = (date.today() - timedelta(days=565)).isoformat()
+    commit(db, "keywords",
+           "product_id,product_name,market,term,language,avg_monthly_searches,competition,bid_low,bid_high,currency,"
+           "period_start,period_end,match_type,source_url\n"
+           f",Test Organizer,US,drawer organizer,en,90000,high,0.4,1.5,USD,{old_start},{old_end},broad,\n")
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        us = s.scalar(select(Opportunity).where(Opportunity.run_id == rid, Opportunity.market == "US"))
+        assert not any("vencida" in m and "Keyword Planner" in m for m in us.missing), us.missing
+        assert us.breakdown["dimensions"]["demand"]["inputs"]["value"] == "20000"

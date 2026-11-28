@@ -457,7 +457,16 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
                                                       MarketSignal.market == market_code,
                                                       MarketSignal.metric == "kp_avg_monthly_searches")))
     if sigs:
-        top = max(sigs, key=lambda s: s.value or Decimal(0))
+        def kp_age_h(sig: MarketSignal) -> Decimal:
+            # relatório antigo importado hoje continua antigo: idade pelo fim do período do relatório
+            if sig.period_end:
+                return _day_end_age_h(sig.period_end)
+            sev = _ev(db, ctx, sig.evidence_id)
+            return _age_h(sev.collected_at if sev else None)
+
+        # o maior termo é escolhido entre os relatórios vigentes; só sem nenhum vigente cai no antigo (e vence)
+        fresh = [sg for sg in sigs if kp_age_h(sg) <= ttl.keywords_hours]
+        top = max(fresh or sigs, key=lambda sg: sg.value or Decimal(0))
         ev = _ev(db, ctx, top.evidence_id)
         evidence_ids.append(top.evidence_id)
         sample = ctx.demand_samples.get(("kp_avg_monthly_searches", market_code), [])
@@ -472,9 +481,7 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
             evidence_ids=[top.evidence_id],
             explanation=f"{top.value} buscas/mês estimadas para '{top.term}' ({method}). Buscas ≠ vendas.",
             inputs={"term": top.term, "value": str(top.value), "period": f"{top.period_start}..{top.period_end}"})
-        # relatório antigo importado hoje continua antigo: idade pelo fim do período do relatório
-        kp_age = _day_end_age_h(top.period_end) if top.period_end else _age_h(ev.collected_at if ev else None)
-        if kp_age > ttl.keywords_hours:
+        if not fresh:
             essentials["demand"] = "expired"
             missing.append(f"demanda (Keyword Planner) em {market_code} vencida (> {ttl.keywords_hours}h): reimportar")
         else:
