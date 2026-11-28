@@ -17,7 +17,7 @@ from app.api import serializers as ser
 from app.api.common import Page, get_db, ok, registry_dep
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError, Conflict, NotFound, ValidationFailed
-from app.core.money import Money
+from app.core.money import Money, MoneyError, check_currency
 from app.db.base import utcnow
 from app.jobs import executor
 from app.jobs.pipeline import RunParams, create_run, recover_abandoned_runs
@@ -280,7 +280,13 @@ def put_assumption(body: AssumptionIn, db: Session = Depends(get_db)):
             raise ValidationFailed(f"source_url: {err}")
     a = db.scalar(select(CostAssumption).where(CostAssumption.market == market, CostAssumption.key == body.key))
     a = a or CostAssumption(market=market, key=body.key, unit=unit)
-    a.value, a.currency = body.value, body.currency or keys[body.key][1]
+    currency = None
+    if unit == "money":
+        try:
+            currency = check_currency(body.currency or keys[body.key][1] or "")
+        except MoneyError as exc:  # moeda inválida derrubaria a pesquisa inteira ao montar Money
+            raise ValidationFailed(f"currency: {exc}") from exc
+    a.value, a.currency = body.value, currency
     a.evidence_type, a.source_url, a.notes = body.evidence_type, body.source_url, body.notes
     db.add(a)
     db.add(AuditEvent(actor="operator", action="assumption.update", target=f"{market}:{body.key}",

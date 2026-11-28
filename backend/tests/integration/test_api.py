@@ -61,6 +61,17 @@ def test_assumption_update(client):
     assert r.status_code == 422
 
 
+def test_money_assumption_rejects_unsupported_currency(client):
+    """Moeda fora do conjunto suportado derrubaria a pesquisa ao montar Money: recusada ao salvar."""
+    url = "/api/v1/settings/assumptions"
+    r = client.put(url, json={"market": "*", "key": "gateway_fee_fixed", "value": "0.30", "currency": "ZZZ"}, headers=ORIGIN)
+    assert r.status_code == 422 and "currency" in r.json()["error"]["message"]
+    r = client.put(url, json={"market": "*", "key": "gateway_fee_fixed", "value": "0.30", "currency": "eur"}, headers=ORIGIN)
+    assert r.status_code == 200
+    r = client.put(url, json={"market": "*", "key": "gateway_fee_pct", "value": "0.04", "currency": "ZZZ"}, headers=ORIGIN)
+    assert r.status_code == 200  # percentual: moeda irrelevante, não é gravada
+
+
 def test_scenario_spec_example_via_api(client):
     body = {"price_final": {"amount": "30", "currency": "USD"}, "product_cost": {"amount": "4", "currency": "USD"},
             "shipping_cost": {"amount": "4", "currency": "USD"}, "collected_tax_rate": "0",
