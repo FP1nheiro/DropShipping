@@ -517,14 +517,16 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
     # criativo
     ads = list(db.scalars(select(AdObservation).where(AdObservation.product_id == product.id)))
     ads_m = [a for a in ads if a.market in (None, market_code)]
-    if ads:
+    if ads_m:  # só anúncios do mercado-alvo (ou sem mercado) contam; outros mercados não dão cobertura
         dims["creative"] = DimensionScore(
             "creative", creative_rubric(len(ads_m)),
-            quality=sum(_quality(_ev(db, ctx, a.evidence_id)) for a in ads) / len(ads), freshness=Decimal(70),
+            quality=sum(_quality(_ev(db, ctx, a.evidence_id)) for a in ads_m) / len(ads_m), freshness=Decimal(70),
             comparability=Decimal(50), evidence_ids=[a.evidence_id for a in ads_m][:10],
             explanation=f"{len(ads_m)} anúncios públicos observados (anúncio ≠ venda)", inputs={"ads": len(ads_m)})
     else:
-        dims["creative"] = DimensionScore("creative", None, explanation="nenhuma observação de anúncios importada")
+        dims["creative"] = DimensionScore("creative", None, explanation=(
+            f"nenhum anúncio observado em {market_code} ({len(ads)} em outros mercados)" if ads
+            else "nenhuma observação de anúncios importada"))
 
     # risco comercial (rubrica configurável, hipótese do operador)
     level = cfg.category_risk.get((product.category or "").strip().lower())

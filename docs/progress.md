@@ -7,7 +7,7 @@ scripts). Alvo do usuário: Windows (Ryzen 7 5800X, 32 GB) — não testado em W
 Feito:
 - Especificação versionada na raiz. Contrato CJ conferido na documentação oficial (28/11/2026).
 - Backend completo do P0 (ver `implementation-plan.md`), CLI, scheduler, relatórios, demo isolada.
-- Testes backend: `cd backend && uv run pytest -q` → **171 passed** (unit + integração; sem rede externa); `ruff check` limpo.
+- Testes backend: `cd backend && uv run pytest -q` → **174 passed** (unit + integração; sem rede externa); `ruff check` limpo.
 - `.\scripts\test.ps1 -BackendOnly` e `.\scripts\cli.ps1 providers status` executados com sucesso em pwsh 7 (Linux).
 - Fluxo demo ponta a ponta: `demo seed` → `--demo research run --no-discover` → 3 `review_ready`,
   2 `below_target`, 5 `blocked`, 1 `not_viable`, demais `needs_evidence`.
@@ -75,3 +75,6 @@ Revisão automática do PR #1 (5 achados, todos confirmados e corrigidos com tes
 - Décima segunda rodada: `/scenarios/calculate` e o simulador exigem `gateway_pct` e `gateway_fixed`
   explícitos (zero é válido), sem "gateway grátis" implícito; a cotação manual CJ escolhe o armazém com estoque
   (mesma regra do pipeline, `catalog.stocked_origin`) e aceita `origin_country` do operador.
+- Décima terceira rodada: score de criativo só conta anúncios do mercado-alvo; teto de custo e ordem de
+  cotação comparam o custo em USD (câmbio vigente), não o preço nominal; `/scenarios/calculate` recusa
+  valores monetários negativos.

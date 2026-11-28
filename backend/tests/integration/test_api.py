@@ -321,3 +321,15 @@ def test_manual_cj_quote_uses_stocked_origin(client, db):
     finally:
         client.app.dependency_overrides.pop(registry_dep, None)
     assert seen == ["DE", "CN"]
+
+
+def test_scenario_rejects_negative_costs(client):
+    """Custo negativo (frete, produto, taxa fixa, CAC) viraria crédito e inflaria a margem: 422."""
+    base = {"price_final": {"amount": "30", "currency": "USD"}, "product_cost": {"amount": "4", "currency": "USD"},
+            "shipping_cost": {"amount": "4", "currency": "USD"}, "collected_tax_rate": "0", "gateway_pct": "0",
+            "gateway_fixed": {"amount": "0", "currency": "USD"}, "fx_overrides": {"USD": "5.50"}}
+    url = "/api/v1/scenarios/calculate"
+    assert client.post(url, json=base, headers=ORIGIN).status_code == 200
+    for field in ("product_cost", "shipping_cost", "gateway_fixed", "cac", "other_variable"):
+        body = {**base, field: {"amount": "-1", "currency": "USD"}}
+        assert client.post(url, json=body, headers=ORIGIN).status_code == 422, field

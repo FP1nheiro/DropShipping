@@ -427,3 +427,42 @@ def test_lock_is_renewed_while_run_is_active(settings, db, monkeypatch):
     _, status = run_once(settings, Registry(settings, settings.active_db_path))
     assert status in ("completed", "partial")
     assert seen["expires_at"] > utcnow() + timedelta(hours=1)
+
+
+def test_creative_ignores_ads_from_other_markets(settings, db):
+    """Anúncios só de GB não dão cobertura de criativo para US."""
+    from tests.integration.helpers import commit
+
+    seed_real_like(db)
+    commit(db, "ads", "product_name,platform,ad_id,url,market,advertiser,first_seen,last_seen,status,notes\n"
+                      "Test Organizer,meta,A1,https://example.com/ad1,GB,X,,,active,\n"
+                      "Test Organizer,meta,A2,https://example.com/ad2,GB,X,,,active,\n")
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        by_market = {o.market: o.breakdown["dimensions"]["creative"] for o in s.scalars(
+            select(Opportunity).where(Opportunity.run_id == rid, Opportunity.status != "blocked"))}
+    assert by_market["US"]["score"] is None and "outros mercados" in by_market["US"]["explanation"]
+    assert by_market["GB"]["score"] is not None
+
+
+def test_cost_ceiling_and_quote_order_use_usd_equivalent(settings, db):
+    """Teto de custo e ordem de cotação comparam em USD: JPY barato não fica atrás de USD caro,
+    e um custo acima do teto em outra moeda é filtrado."""
+    from tests.integration.helpers import commit
+
+    seed_real_like(db)
+    commit(db, "fx", "base,quote,rate,rate_date,source,source_url\n"
+                     f"JPY,BRL,0.035,{__import__('datetime').date.today().isoformat()},teste,\n")
+    today = __import__("datetime").date.today().isoformat()
+    commit(db, "products",
+           "product_name,category,supplier,supplier_product_id,supplier_variant_id,variant_sku,variant_attributes,price,"
+           "currency,origin_country,weight_g,stock_qty,stock_country,gtin,url,image_url,collected_at,evidence_type,source_url\n"
+           f"Barato JPY,casa,JpSup,J1,JV1,JSKU1,,300,JPY,JP,100,100,JP,,https://example.com/j1,,{today},observed,\n"
+           f"Caro JPY,casa,JpSup,J2,JV2,JSKU2,,999999,JPY,JP,100,100,JP,,https://example.com/j2,,{today},observed,\n")
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path), max_quoted=50)
+    with session_scope(settings.active_db_path) as s:
+        names = {s.get(Product, o.product_id).name for o in s.scalars(select(Opportunity).where(Opportunity.run_id == rid))}
+        assert "Caro JPY" not in names  # ~US$ 6.364 > teto
+        assert "Barato JPY" in names

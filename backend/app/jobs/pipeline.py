@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.core.money import Money, MoneyError
 from app.db.base import utcnow
 from app.db.session import session_scope
 from app.jobs import locks
@@ -33,8 +34,9 @@ from app.models import (
 from app.providers.base import ProviderUnavailable, ShippingRequest
 from app.reports.builder import build_csv, build_markdown
 from app.services import catalog
-from app.services.analysis import analyze, build_context, restricted_hits
+from app.services.analysis import analyze, build_context, load_fx, restricted_hits
 from app.services.app_config import AppConfig, load_config
+from app.services.finance import FxMissing
 from app.services.registry import Registry
 
 log = logging.getLogger(__name__)
@@ -241,6 +243,19 @@ def _pipeline(ctx: RunContext, settings: Settings, registry: Registry) -> None:
                                .order_by(SupplierListing.updated_at.desc()).limit(params.max_products * 5)))
     seen_products: set[int] = set()
     candidates: list[SupplierListing] = []
+    fx_table, _ = load_fx(db, max_age_hours=cfg.ttl.fx_hours)
+    cost_usd: dict[int, Decimal | None] = {}
+
+    def usd_cost(lst: SupplierListing) -> Decimal | None:
+        """Custo comparável em USD (teto e ordenação); None quando sem preço ou sem câmbio."""
+        if lst.id not in cost_usd:
+            try:
+                cost_usd[lst.id] = (fx_table.convert(Money(lst.price, lst.currency), "USD").amount
+                                    if lst.price is not None and lst.currency else None)
+            except (FxMissing, MoneyError):
+                cost_usd[lst.id] = None
+        return cost_usd[lst.id]
+
     # listing CJ "base" (sem vid) é substituída pelas variantes detalhadas quando estas já existem
     detailed_cj = {lst.external_id for lst in listings if lst.provider == "cj" and lst.external_variant_id}
     for lst in listings:
@@ -253,9 +268,10 @@ def _pipeline(ctx: RunContext, settings: Settings, registry: Registry) -> None:
         if hits:  # mantido no pool para aparecer como `blocked` com motivo explícito
             ctx.counters["blocked"] = ctx.counters.get("blocked", 0) + 1
             ctx.log("INFO", "prefilter", f"produto {p.id} '{p.name}' bloqueado: {', '.join(hits)}")
-        if lst.price is not None and lst.currency == "USD" and lst.price > cfg.cost_ceiling_usd:
+        cost = usd_cost(lst)
+        if cost is not None and cost > cfg.cost_ceiling_usd:
             ctx.counters["prefiltered_out"] += 1
-            ctx.log("INFO", "prefilter", f"listing {lst.id} custo {lst.price} USD acima do teto")
+            ctx.log("INFO", "prefilter", f"listing {lst.id} custo {lst.price} {lst.currency} (~{cost:.2f} USD) acima do teto")
             continue
         seen_products.add(p.id)  # conta o produto só depois de passar no filtro de custo
         candidates.append(lst)
@@ -279,8 +295,9 @@ def _pipeline(ctx: RunContext, settings: Settings, registry: Registry) -> None:
         if not with_sig:
             ctx.pending.append(f"Importar demanda (Keyword Planner/Trends) para '{lst.variant.product.name}' "
                                f"em {', '.join(market_plan[lst.id][:3])}")
+    # custo comparado em USD: preço nominal em moedas diferentes não ordena (JPY barato ≠ "caro")
     candidates.sort(key=lambda lst: (-len(signal_markets.get(lst.variant.product_id, set())),
-                                     lst.price if lst.price is not None else Decimal(10**6)))
+                                     c if (c := usd_cost(lst)) is not None else Decimal(10**6)))
 
     # 5. Frete somente para os candidatos promissores
     ctx.stage("shipping")

@@ -298,7 +298,7 @@ def put_assumption(body: AssumptionIn, db: Session = Depends(get_db)):
 # ------------------------------------------------------------------ scenarios
 
 class MoneyIn(BaseModel):
-    amount: Decimal
+    amount: Decimal = Field(..., ge=0)  # custo negativo viraria crédito; preço <= 0 é recusado no cálculo
     currency: str = Field(..., min_length=3, max_length=3)
 
     def m(self) -> Money:
