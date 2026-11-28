@@ -7,14 +7,30 @@ scripts). Alvo do usuário: Windows (Ryzen 7 5800X, 32 GB) — não testado em W
 Feito:
 - Especificação versionada na raiz. Contrato CJ conferido na documentação oficial (28/11/2026).
 - Backend completo do P0 (ver `implementation-plan.md`), CLI, scheduler, relatórios, demo isolada.
-- Testes backend: `cd backend && uv run pytest -q` → **131 passed** (unit + integração; sem rede externa).
+- Testes backend: `cd backend && uv run pytest -q` → **133 passed** (unit + integração; sem rede externa); `ruff check` limpo.
 - `.\scripts\test.ps1 -BackendOnly` e `.\scripts\cli.ps1 providers status` executados com sucesso em pwsh 7 (Linux).
 - Fluxo demo ponta a ponta: `demo seed` → `--demo research run --no-discover` → 3 `review_ready`,
   2 `below_target`, 5 `blocked`, 1 `not_viable`, demais `needs_evidence`.
 
-Frontend: ver seção abaixo (atualizada ao concluir).
+Frontend (Next.js 16 + React 19 + Tailwind 4, tema escuro, PT-BR):
+- Telas: Dashboard, Winning Products (filtros/ordenação), detalhe com score por dimensão, finanças,
+  simulador e evidências, Country Intelligence, Supplier Finder, Watchlist, Runs & Reports (acompanhamento
+  e download MD/CSV), Settings / Data Sources (config, premissas, assistente de importação CSV).
+- Banner "MODO DEMONSTRAÇÃO" persistente quando a API está em modo demo.
+- `npm run typecheck` limpo · `npm test` → **34 passed** (vitest) · `npm run build` ok ·
+  `npm run e2e` → **7 passed** (Playwright/Chromium contra backend demo; `global-setup` garante execução demo
+  e recusa rodar contra backend em modo real).
+- `.npmrc` usa `legacy-peer-deps=true` (peer ranges ainda desatualizados para React 19.3). Telemetria do Next
+  desligada nos scripts (`NEXT_TELEMETRY_DISABLED=1`).
+
+Correções desta etapa:
+- Country Intelligence misturava moedas na mediana de preço de concorrentes; agora converte para a moeda do
+  mercado com o câmbio importado/BCB e exclui (e conta) ofertas sem câmbio. Frete mediano idem, em USD.
+- Uma execução cancelada/vazia passava a ser "a mais recente" e escondia o ranking anterior; agora a UI usa a
+  última execução finalizada **com** oportunidades.
 
 Pendências/bloqueios externos:
 - CJ: requer `CJ_API_KEY` do operador → integração permanece **não validada ao vivo**.
 - BCB PTAX: host bloqueado no ambiente de build; formato conferido via navegador do operador (resposta real EUR 20–27/11/2026) e coberto por teste de contrato.
 - Scripts `setup/start/stop.ps1` precisam de execução em Windows real.
+- E2E no Windows: requer `uv` (o Playwright sobe o backend com `uv run`) e `npx playwright install chromium` uma vez.

@@ -39,7 +39,9 @@ from app.models import (
     Variant,
     WatchlistItem,
 )
+from app.services.analysis import load_fx
 from app.services.app_config import load_config
+from app.services.finance import FxMissing, FxTable
 from app.services.registry import Registry
 
 router = APIRouter(prefix="/api/v1")
@@ -48,7 +50,12 @@ FINISHED = ("completed", "partial", "canceled")
 
 
 def latest_run_id(db: Session) -> int | None:
-    return db.scalar(select(JobRun.id).where(JobRun.status.in_(FINISHED)).order_by(JobRun.id.desc()).limit(1))
+    """Última execução finalizada que produziu oportunidades.
+
+    Uma execução cancelada/vazia não deve esconder o ranking anterior da UI.
+    """
+    has_opps = select(Opportunity.id).where(Opportunity.run_id == JobRun.id).exists()
+    return db.scalar(select(JobRun.id).where(JobRun.status.in_(FINISHED), has_opps).order_by(JobRun.id.desc()).limit(1))
 
 
 @router.get("/health")
@@ -143,7 +150,7 @@ def list_opportunities(
         stmt = stmt.where(Opportunity.product_id == product_id)
     if supplier:
         stmt = stmt.where(Supplier.name == supplier)
-    rows = list(db.execute(stmt).tuples())
+    rows = list(db.execute(stmt))
     # filtros numéricos em Python: colunas Decimal são TEXT no SQLite (comparação textual seria errada)
     if min_margin is not None:
         rows = [r for r in rows if r[0].margin_pre_ads is not None and r[0].margin_pre_ads >= min_margin]
@@ -285,6 +292,21 @@ def get_product(product_id: int, db: Session = Depends(get_db)):
 # ------------------------------------------------------------------ markets / suppliers
 
 
+def _median_in(fx: FxTable, values: list[tuple[Decimal, str]], target: str) -> tuple[Decimal | None, int]:
+    """Mediana convertida para `target`. Valores sem câmbio disponível são excluídos (e contados)."""
+    converted: list[Decimal] = []
+    skipped = 0
+    for amount, cur in values:
+        if cur == target:
+            converted.append(amount)
+            continue
+        try:
+            converted.append(amount * fx.rate(cur, target))
+        except FxMissing:
+            skipped += 1
+    return (statistics.median(converted) if converted else None), skipped
+
+
 @router.get("/markets")
 def markets(db: Session = Depends(get_db), run_id: int | None = None):
     rid = run_id or latest_run_id(db)
@@ -295,9 +317,10 @@ def markets(db: Session = Depends(get_db), run_id: int | None = None):
     taxes = {a.market: a for a in db.scalars(select(CostAssumption).where(CostAssumption.key == "collected_tax_rate"))}
     demand = dict(db.execute(select(MarketSignal.market, func.count(func.distinct(MarketSignal.product_id)))
                              .group_by(MarketSignal.market)).all())
-    comp: dict[str, list[Decimal]] = {}
+    fx, _ = load_fx(db)
+    comp: dict[str, list[tuple[Decimal, str]]] = {}
     for c in db.scalars(select(CompetitorOffer)):
-        comp.setdefault(c.market, []).append(c.price)
+        comp.setdefault(c.market, []).append((c.price, c.currency))
     quotes: dict[str, list[ShippingQuote]] = {}
     for q in db.scalars(select(ShippingQuote)):
         quotes.setdefault(q.dest_country, []).append(q)
@@ -308,7 +331,8 @@ def markets(db: Session = Depends(get_db), run_id: int | None = None):
         confs = [o.confidence for o in os_]
         checklist = (m.regulatory_profile or {}).get("checklist", [])
         qs = quotes.get(m.code, [])
-        usd_costs = [q.cost for q in qs if q.currency == "USD"]
+        ship_median, ship_skipped = _median_in(fx, [(q.cost, q.currency) for q in qs if q.cost is not None], "USD")
+        comp_median, comp_skipped = _median_in(fx, comp.get(m.code, []), m.currency)
         tax = taxes.get(m.code)
         items.append({
             "code": m.code, "name": m.name, "languages": m.languages, "currency": m.currency, "region": m.region,
@@ -319,8 +343,9 @@ def markets(db: Session = Depends(get_db), run_id: int | None = None):
             "median_margin_pre_ads": statistics.median(margins) if margins else None,
             "mean_confidence": (sum(confs) / len(confs)) if confs else None,
             "competitor_offers": len(comp.get(m.code, [])),
-            "median_competitor_price": statistics.median(comp[m.code]) if comp.get(m.code) else None,
-            "shipping_quotes": len(qs), "median_shipping_usd": statistics.median(usd_costs) if usd_costs else None,
+            "median_competitor_price": comp_median, "median_competitor_price_currency": m.currency,
+            "competitor_offers_without_fx": comp_skipped,
+            "shipping_quotes": len(qs), "median_shipping_usd": ship_median, "shipping_quotes_without_fx": ship_skipped,
             "collected_tax_rate": tax.value if tax else None,
             "tax_source": tax.source_url if tax else None,
             "regulatory_checked": sum(1 for c in checklist if c.get("verified")), "regulatory_total": len(checklist),

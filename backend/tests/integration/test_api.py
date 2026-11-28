@@ -187,3 +187,36 @@ def test_no_purchase_or_ads_routes(client):
     paths = " ".join(client.get("/openapi.json").json()["paths"]).lower()
     for forbidden in ("order", "pay", "cart", "checkout", "campaign", "publish", "dispute"):
         assert forbidden not in paths
+
+
+def test_markets_median_competitor_price_converted_to_market_currency():
+    from datetime import date
+    from decimal import Decimal
+
+    from app.api.routes_core import _median_in
+    from app.services.finance import FxQuote, FxTable
+
+    fx = FxTable()
+    fx.add(FxQuote("USD", "BRL", Decimal("5.00"), date(2026, 11, 27), "test"))
+    fx.add(FxQuote("GBP", "BRL", Decimal("6.50"), date(2026, 11, 27), "test"))
+    # 10 GBP = 13 USD; mediana de [10, 13, 20] USD = 13
+    med, skipped = _median_in(fx, [(Decimal("10"), "USD"), (Decimal("10"), "GBP"), (Decimal("20"), "USD")], "USD")
+    assert med == Decimal("13") and skipped == 0
+    # moeda sem câmbio é excluída e contada, nunca somada como se fosse a moeda do mercado
+    med, skipped = _median_in(fx, [(Decimal("10"), "USD"), (Decimal("999"), "JPY")], "USD")
+    assert med == Decimal("10") and skipped == 1
+    assert _median_in(fx, [], "USD") == (None, 0)
+
+
+def test_empty_canceled_run_does_not_hide_previous_ranking(client, db):
+    from app.models import JobRun
+
+    seed_real_like(db)
+    db.commit()
+    r = client.post("/api/v1/runs", json={"countries": ["US"], "discover": False}, headers=ORIGIN)
+    good = wait_run(client, r.json()["id"])
+    db.add(JobRun(kind="research", trigger="manual", status="canceled", params={}))
+    db.commit()
+    lst = client.get("/api/v1/opportunities").json()
+    assert lst["run_id"] == good["id"] and lst["total"] >= 1
+    assert client.get("/api/v1/markets").json()["run_id"] == good["id"]

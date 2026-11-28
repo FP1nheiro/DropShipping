@@ -103,3 +103,4 @@ Configurações ou `start.ps1 -NoScheduler`. Restaurar backup: `stop.ps1`, copia
 
 Desenvolvimento em Linux/macOS: `cd backend && uv sync && uv run pytest -q && uv run python -m app.cli --help`;
 `cd frontend && npm ci && npm run dev`.
+E2E (uma vez por máquina: `cd frontend && npx playwright install chromium`; requer `uv`): `.\scripts\test.ps1 -E2E` ou `npm run e2e`.

@@ -1,13 +1,13 @@
 """initial schema
 
 Revision ID: bf430ecd71eb
-Revises: 
+Revises:
 Create Date: 2026-11-28 02:03:04.818654
 """
-from alembic import op
 import sqlalchemy as sa
-import app.db.types
+from alembic import op
 
+import app.db.types
 
 revision = 'bf430ecd71eb'
 down_revision = None

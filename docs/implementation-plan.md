@@ -17,7 +17,7 @@ Legenda: ✅ feito e testado · 🟡 feito com limitação documentada · ⏳ pe
 | 11 | Relatórios Markdown/CSV + comparação (15) | ✅ | `reports/builder.py`, `/reports/{id}` | `test_api.py` |
 | 12 | Watchlist e eventos (11) | ✅ | `/watchlist`, `_compare_previous` | `test_api.py` |
 | 13 | API REST /api/v1, erros estruturados, Host/Origin, limites (12) | ✅ | `api/*`, `main.py` | `test_api.py` |
-| 14 | Interface web (11) | ver `docs/progress.md` | `frontend/` | vitest + Playwright |
+| 14 | Interface web (11) | ✅ | `frontend/` | vitest 34 + Playwright 7 |
 | 15 | Skill + agentes + CLAUDE.md (13) | ✅ | `.claude/`, `CLAUDE.md` | formato conferido na doc oficial |
 | 16 | Scripts PowerShell (16, 19) | 🟡 testados em pwsh 7/Linux | `scripts/*.ps1` | `test.ps1`, `cli.ps1` executados |
 | 17 | Dados demo isolados e rotulados (2, 11) | ✅ | `data/demo/*.csv`, `demo.db` separado | `test_demo_evidence_in_real_db_is_blocked` |
