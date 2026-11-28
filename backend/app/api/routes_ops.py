@@ -332,7 +332,8 @@ class ScenarioIn(BaseModel):
 
 @router.post("/scenarios/calculate")
 def scenarios_calculate(body: ScenarioIn, db: Session = Depends(get_db)):
-    fx, rows = load_fx(db)
+    # mesmo TTL da análise: taxa vencida vira câmbio ausente (o operador pode informar fx_overrides)
+    fx, rows = load_fx(db, max_age_hours=load_config(db).ttl.fx_hours)
     fx_info = {f"{b}/{q}": {"rate": r.rate, "date": r.rate_date, "source": r.source} for (b, q), r in rows.items()}
     for cur, rate in (body.fx_overrides or {}).items():
         if rate <= 0:

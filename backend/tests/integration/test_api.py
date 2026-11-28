@@ -333,3 +333,22 @@ def test_scenario_rejects_negative_costs(client):
     for field in ("product_cost", "shipping_cost", "gateway_fixed", "cac", "other_variable"):
         body = {**base, field: {"amount": "-1", "currency": "USD"}}
         assert client.post(url, json=body, headers=ORIGIN).status_code == 422, field
+
+
+def test_scenario_ignores_fx_older_than_ttl(client, settings):
+    """Sem override, o simulador não usa câmbio vencido (mesma regra de build_context)."""
+    from datetime import date, timedelta
+
+    from app.db.session import session_scope
+    from tests.integration.helpers import commit
+
+    old = (date.today() - timedelta(days=20)).isoformat()
+    with session_scope(settings.active_db_path) as db:
+        commit(db, "fx", f"base,quote,rate,rate_date,source,source_url\nUSD,BRL,5.50,{old},teste,\n")
+    body = {"price_final": {"amount": "30", "currency": "USD"}, "product_cost": {"amount": "4", "currency": "USD"},
+            "shipping_cost": {"amount": "4", "currency": "USD"}, "collected_tax_rate": "0", "gateway_pct": "0",
+            "gateway_fixed": {"amount": "0", "currency": "USD"}}
+    r = client.post("/api/v1/scenarios/calculate", json=body, headers=ORIGIN)
+    assert r.status_code == 200 and "fx:USD->BRL" in r.json()["scenario"]["missing"]
+    ok = client.post("/api/v1/scenarios/calculate", json={**body, "fx_overrides": {"USD": "5.50"}}, headers=ORIGIN)
+    assert ok.status_code == 200 and "fx:USD->BRL" not in ok.json()["scenario"]["missing"]

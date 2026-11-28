@@ -318,7 +318,7 @@ def markets(db: Session = Depends(get_db), run_id: int | None = None):
     taxes = {a.market: a for a in db.scalars(select(CostAssumption).where(CostAssumption.key == "collected_tax_rate"))}
     demand = dict(db.execute(select(MarketSignal.market, func.count(func.distinct(MarketSignal.product_id)))
                              .group_by(MarketSignal.market)).all())
-    fx, _ = load_fx(db)
+    fx, _ = load_fx(db, max_age_hours=load_config(db).ttl.fx_hours)
     comp: dict[str, list[tuple[Decimal, str]]] = {}
     for c in db.scalars(select(CompetitorOffer)):
         comp.setdefault(c.market, []).append((c.price, c.currency))
