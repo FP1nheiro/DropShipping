@@ -44,7 +44,7 @@ ou na interface. A API e a UI mostram só "configurada/ausente".
 ## 4. Primeira pesquisa real (passo a passo, sem gastar)
 1. `.\scripts\start.ps1` e abra Configurações:
    - confira orçamento (R$ 300), reserva (R$ 70), custo alvo/teto (US$ 6/8), países e termos de busca;
-   - em **Custos e tributos**, informe com fonte: `gateway_fee_pct` (e fixo), `platform_fee_pct`,
+   - em **Custos e tributos**, informe com fonte: `gateway_fee_pct` e `gateway_fee_fixed` (obrigatório; use 0 se não houver tarifa fixa), `platform_fee_pct`,
      `fx_spread_pct`, `loss_provision_pct` e `collected_tax_rate` dos mercados que quer testar
      (percentuais como fração: 0.2 = 20%). Sem isso, as oportunidades ficam em "Faltam evidências".
 2. Dados de produtos — escolha um caminho:

@@ -37,7 +37,7 @@ def seed_real_like(db, *, with_demand: bool = True, with_costs: bool = True) -> 
                f",Test Organizer,US,drawer organizer,en,20000,high,0.4,1.5,USD,{start},{TODAY},broad,\n")
     if with_costs:
         commit(db, "costs", "market,key,value,currency,source_url,verified_at,evidence_type,notes\n"
-                            "*,gateway_fee_pct,0.04,,,,observed,teste\n*,platform_fee_pct,0.02,,,,observed,teste\n"
+                            "*,gateway_fee_pct,0.04,,,,observed,teste\n*,gateway_fee_fixed,0.30,USD,,,observed,teste\n*,platform_fee_pct,0.02,,,,observed,teste\n"
                             "*,fx_spread_pct,0.01,,,,observed,teste\n*,loss_provision_pct,0.05,,,,observed,teste\n"
                             "US,collected_tax_rate,0,,,,observed,teste\n")
     commit(db, "fx", f"base,quote,rate,rate_date,source,source_url\nUSD,BRL,5.50,{TODAY},teste,\n")

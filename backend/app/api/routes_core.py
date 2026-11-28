@@ -85,10 +85,11 @@ def dashboard(db: Session = Depends(get_db), settings: Settings = Depends(get_se
             by_status[st] = n
     alerts: list[dict] = []
     missing_assumptions = [a.key for a in db.scalars(select(CostAssumption).where(
-        CostAssumption.market == "*", CostAssumption.value.is_(None), CostAssumption.key == "gateway_fee_pct"))]
+        CostAssumption.market == "*", CostAssumption.value.is_(None),
+        CostAssumption.key.in_(("gateway_fee_pct", "gateway_fee_fixed"))))]
     if missing_assumptions:
-        alerts.append({"level": "warning", "message": "Taxa do gateway não informada: oportunidades ficam em "
-                                                      "'needs_evidence' até configurar (Configurações > Custos)."})
+        alerts.append({"level": "warning", "message": "Taxa do gateway não informada (" + ", ".join(sorted(missing_assumptions))
+                       + "): oportunidades ficam em 'needs_evidence' até configurar (Configurações > Custos)."})
     taxes_set = db.scalar(select(func.count()).select_from(CostAssumption).where(
         CostAssumption.key == "collected_tax_rate", CostAssumption.value.is_not(None))) or 0
     if taxes_set == 0:

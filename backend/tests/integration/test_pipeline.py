@@ -333,3 +333,21 @@ def test_product_cap_counts_only_listings_that_pass_cost_filter(settings, db):
     with session_scope(settings.active_db_path) as s:
         run = s.get(JobRun, rid)
         assert run.counters["candidates"] >= 2 and run.counters["prefiltered_out"] >= 3
+
+
+def test_blank_fixed_gateway_fee_is_missing_not_zero(settings, db):
+    """gateway_fee_pct informado mas gateway_fee_fixed vazio: nunca calcula como zero nem libera review_ready."""
+    from app.models import CostAssumption
+
+    seed_real_like(db)
+    fixed = db.scalar(select(CostAssumption).where(CostAssumption.market == "*", CostAssumption.key == "gateway_fee_fixed"))
+    fixed.value = None
+    db.commit()
+    rid, _ = run_once(settings, Registry(settings, settings.active_db_path))
+    with session_scope(settings.active_db_path) as s:
+        opps = list(s.scalars(select(Opportunity).where(Opportunity.run_id == rid, Opportunity.market == "US",
+                                                        Opportunity.status != "blocked")))
+        assert opps
+        for o in opps:
+            assert o.status == "needs_evidence"
+            assert any("payment_fees" in r for r in o.status_reasons)

@@ -284,9 +284,13 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
     if not tax:
         missing.append(f"tributo cobrado do cliente em {market_code} (collected_tax_rate)")
     gw = _assumption(ctx, "*", "gateway_fee_pct")
-    essentials["payment_fees"] = "ok" if gw else "missing"
+    gw_fixed_a = _assumption(ctx, "*", "gateway_fee_fixed")
+    # as duas partes da tarifa são obrigatórias (zero explícito é válido): vazio nunca vira zero em silêncio
+    essentials["payment_fees"] = "ok" if gw and gw_fixed_a else "missing"
     if not gw:
         missing.append("taxa do gateway (gateway_fee_pct)")
+    if not gw_fixed_a:
+        missing.append("tarifa fixa do gateway (gateway_fee_fixed; informe 0 se não houver)")
     optional_missing = [k for k in ("platform_fee_pct", "fx_spread_pct", "loss_provision_pct")
                         if not _assumption(ctx, "*", k)]
     for k in optional_missing:
@@ -335,7 +339,6 @@ def _analyze(db: Session, ctx: Context, listing: SupplierListing, market_code: s
         a = _assumption(ctx, m, key)
         return a.value if a else Decimal(0)  # type: ignore[return-value]
 
-    gw_fixed_a = _assumption(ctx, "*", "gateway_fee_fixed")
     gateway = Fee(pct=gw.value if gw else Decimal(0),  # type: ignore[arg-type]
                   fixed=Money(gw_fixed_a.value, gw_fixed_a.currency or "USD") if gw_fixed_a else None)
     seller_tax = None
